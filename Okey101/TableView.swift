@@ -4,6 +4,7 @@ import SwiftUI
 /// Oyun sırası saat yönünün tersine: Sen (alt) → Bot 1 (sağ) → Bot 2 (üst) → Bot 3 (sol).
 struct TableView: View {
     @State private var model = GameModel()
+    @State private var drag = DragController()
 
     var body: some View {
         GeometryReader { geo in
@@ -15,31 +16,34 @@ struct TableView: View {
                     HStack {
                         Text("El \(model.handNumber)").font(.caption.bold()).foregroundStyle(.white.opacity(0.8))
                         Spacer()
-                        PlayerBadge(model: model, player: 2)
+                        PlayerBadge(model: model, drag: drag, player: 2)
                         Spacer()
                         Text("Kalan: \(model.game.pile.count)").font(.caption.bold()).foregroundStyle(.white.opacity(0.8))
                     }
 
                     HStack(alignment: .top, spacing: 8) {
-                        PlayerBadge(model: model, player: 3, showsTakeHint: true)
+                        PlayerBadge(model: model, drag: drag, player: 3, showsTakeHint: true)
                         center
-                        PlayerBadge(model: model, player: 1)
+                        PlayerBadge(model: model, drag: drag, player: 1)
                     }
                     .frame(maxHeight: .infinity)
 
                     HStack(alignment: .center, spacing: 8) {
                         rackInfo
-                        RackView(model: model, tileSize: rackScale)
+                        RackView(model: model, drag: drag, tileSize: rackScale)
                         actions
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
 
+                DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
+
                 if let outcome = model.outcome {
                     ScoreOverlay(model: model, outcome: outcome)
                 }
             }
+            .coordinateSpace(.named(DragController.space))
         }
     }
 
@@ -81,8 +85,9 @@ struct TableView: View {
                             RoundedRectangle(cornerRadius: 6).stroke(.yellow, lineWidth: 2)
                         }
                     }
+                    .opacity(drag.isDragging(.pile) ? 0.5 : 1)
                     .onTapGesture { if model.canDraw { model.drawFromPile() } }
-                    .draggable(DragItem.pile.text) { TileBack(size: 0.8) }
+                    .tileDrag(.pile, tile: nil, enabled: model.canDraw, drag: drag, model: model)
                     .accessibilityLabel("Ortadan çek")
                     .accessibilityAddTraits(.isButton)
                 }
@@ -98,12 +103,14 @@ struct TableView: View {
                             }
                             .padding(3)
                             .background(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.15)))
-                            .onTapGesture { model.add(tileID: nil, to: meld.id) }
-                            .dropDestination(for: String.self) { items, _ in
-                                guard case let .tile(id)? = items.first.flatMap(DragItem.init) else { return false }
-                                model.add(tileID: id, to: meld.id)
-                                return true
+                            .overlay {
+                                if drag.hovered == .meld(meld.id) {
+                                    RoundedRectangle(cornerRadius: 5).stroke(.yellow, lineWidth: 2)
+                                }
                             }
+                            .onTapGesture { model.add(tileID: nil, to: meld.id) }
+                            .reportFrame { drag.meldFrames[meld.id] = $0 }
+                            .onDisappear { drag.meldFrames[meld.id] = nil }
                         }
                     }
                     .padding(4)
@@ -128,7 +135,7 @@ struct TableView: View {
     /// Istakanın solu: atma alanı (son attığın taş da burada durur) ve açılış sayacı.
     private var rackInfo: some View {
         VStack(spacing: 6) {
-            DiscardZone(model: model)
+            DiscardZone(model: model, drag: drag)
             if model.game.mustUse != nil && model.canPlay {
                 Button("Geri\nbırak") { model.returnTakenDiscard() }
                     .font(.caption2.bold())
@@ -196,7 +203,8 @@ private struct ActionButtonStyle: ButtonStyle {
 /// Son attığın taş burada görünür (sağdaki oyuncu onu alabilir).
 private struct DiscardZone: View {
     let model: GameModel
-    @State private var isTargeted = false
+    let drag: DragController
+    private var isTargeted: Bool { drag.hovered == .discard }
 
     var body: some View {
         let active = model.canPlay
@@ -220,11 +228,7 @@ private struct DiscardZone: View {
             .animation(.snappy(duration: 0.15), value: isTargeted)
             .contentShape(Rectangle())
             .onTapGesture { if active { model.discard(tileID: nil) } }
-            .dropDestination(for: String.self) { items, _ in
-                guard case let .tile(id)? = items.first.flatMap(DragItem.init) else { return false }
-                model.discard(tileID: id)
-                return true
-            } isTargeted: { isTargeted = $0 }
+            .reportFrame { drag.discardFrame = $0 }
             .accessibilityLabel("Atma alanı")
         }
     }
@@ -234,6 +238,7 @@ private struct DiscardZone: View {
 
 private struct PlayerBadge: View {
     let model: GameModel
+    let drag: DragController
     let player: Int
     var showsTakeHint = false
 
@@ -260,10 +265,9 @@ private struct PlayerBadge: View {
                 if showsTakeHint {
                     // Soldakinin taşı: dokununca ya da ıstakaya sürükleyince alınır.
                     tile
+                        .opacity(drag.isDragging(.discard) ? 0.4 : 1)
                         .onTapGesture { if canTake { model.takeDiscard() } }
-                        .draggable(DragItem.discard.text) {
-                            TileView(tile: last, context: model.game.context, size: 0.7)
-                        }
+                        .tileDrag(.discard, tile: last, enabled: canTake, drag: drag, model: model)
                 } else {
                     tile
                 }
