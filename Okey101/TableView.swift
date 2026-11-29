@@ -417,17 +417,12 @@ private struct PlayerCard: View {
     let player: Int
 
     var body: some View {
-        let count = model.game.players[player].hand.count
         let isTurn = model.game.current == player && !model.game.isOver
         VStack(spacing: 5) {
             Avatar(name: model.names[player], active: isTurn)
             Text(model.names[player])
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
-            Text("\(count) taş")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(count <= 3 ? Theme.brassLight : Theme.muted)
-                .contentTransition(.numericText())
         }
         .padding(.vertical, 8)
         .frame(width: 74)
@@ -444,14 +439,10 @@ private struct TopPlayerPill: View {
     let player: Int
 
     var body: some View {
-        let count = model.game.players[player].hand.count
         let isTurn = model.game.current == player && !model.game.isOver
         HStack(spacing: 8) {
             Avatar(name: model.names[player], size: 26, active: isTurn)
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
-            Text("\(count) taş")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(count <= 3 ? Theme.brassLight : Theme.muted)
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
