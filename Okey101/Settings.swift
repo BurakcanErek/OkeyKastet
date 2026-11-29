@@ -7,6 +7,8 @@ enum SettingsKey {
     static let botSpeed = "botHizi"
     static let unopenedCapped = "acmayan404"
     static let autoArrange = "otomatikDiz"
+    static let sound = "ses"
+    static let haptics = "titresim"
 }
 
 enum BotSpeed: String, CaseIterable, Identifiable {
@@ -67,6 +69,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.botSpeed) private var botSpeed = BotSpeed.normal.rawValue
     @AppStorage(SettingsKey.unopenedCapped) private var unopenedCapped = false
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
+    @AppStorage(SettingsKey.sound) private var sound = true
+    @AppStorage(SettingsKey.haptics) private var haptics = true
 
     var body: some View {
         NavigationStack {
@@ -89,6 +93,11 @@ struct SettingsView: View {
                     Text("Oyun")
                 } footer: {
                     Text("Oyun, seçilen el sayısı oynanınca biter; toplamı en düşük olan kazanır. Değişiklikler yeni oyunda geçerli olur.")
+                }
+
+                Section("Ses ve titreşim") {
+                    Toggle("Oyun sesleri", isOn: $sound)
+                    Toggle("Titreşim", isOn: $haptics)
                 }
 
                 Section {

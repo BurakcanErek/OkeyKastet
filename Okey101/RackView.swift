@@ -6,7 +6,10 @@ import SwiftUI
 struct RackView: View {
     @Bindable var model: GameModel
     let drag: DragController
+    let flights: FlightController
     let tileSize: CGFloat
+    /// Taşlar yuva değiştirirken (dizme, sürükleme) yeni yerlerine kayarak gitsin.
+    @Namespace private var rackSpace
 
     var body: some View {
         VStack(spacing: 7) {
@@ -39,8 +42,9 @@ struct RackView: View {
             if let id, let tile = model.tile(id) {
                 TileView(tile: tile, context: model.game.context, size: tileSize,
                          selected: model.selected == id)
-                    // Sürüklenirken asıl yerinde soluk bir iz kalır.
-                    .opacity(drag.isDragging(tileID: id) ? 0.25 : 1)
+                    .matchedGeometryEffect(id: id, in: rackSpace)
+                    // Sürüklenirken asıl yerinde soluk bir iz kalır; uçarak gelen taş varana kadar gizli.
+                    .opacity(flights.hiddenTiles.contains(id) ? 0 : (drag.isDragging(tileID: id) ? 0.25 : 1))
                     .onTapGesture { model.toggleSelection(id) }
                     .tileDrag(.tile(id), tile: tile, drag: drag, model: model)
             }

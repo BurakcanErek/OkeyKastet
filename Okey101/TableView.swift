@@ -10,37 +10,46 @@ struct TableView: View {
 
     @State private var model = GameModel()
     @State private var drag = DragController()
+    @State private var flights = FlightController()
     @State private var confirmsExit = false
 
     var body: some View {
         GeometryReader { geo in
-            let rackScale = min(1, (geo.size.width - 200) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
+            let rackScale = min(1, (geo.size.width - 260) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
             FeltTable {
                 VStack(spacing: 6) {
                     header
                     HStack(alignment: .top, spacing: 8) {
-                        PlayerCard(model: model, drag: drag, player: 3, showsTakeHint: true)
+                        PlayerCard(model: model, drag: drag, flights: flights, player: 3, showsTakeHint: true)
                         deckColumn
                         tableArea
-                        PlayerCard(model: model, drag: drag, player: 1)
+                        PlayerCard(model: model, drag: drag, flights: flights, player: 1)
                     }
                     .frame(maxHeight: .infinity)
                     HStack(alignment: .center, spacing: 8) {
                         rackInfo
-                        RackView(model: model, drag: drag, tileSize: rackScale)
+                        RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                         actions
+                        // Atma alanı en sağda: taş sağdaki oyuncuya (Ayşe) atılır.
+                        DiscardZone(model: model, drag: drag, flights: flights)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
 
+                FlightLayer(flights: flights, context: model.game.context)
                 DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
 
                 if let outcome = model.outcome {
                     ScoreOverlay(model: model, outcome: outcome, onExit: exit, onRestart: restart)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
             }
+            .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
+            .onChange(of: model.eventSerial) {
+                flights.handle(model.events, model: model, frames: drag)
+            }
             .foregroundStyle(Theme.cream)
             .confirmationDialog("Oyundan çıkılsın mı?", isPresented: $confirmsExit, titleVisibility: .visible) {
                 Button("Ana menüye dön", role: .destructive, action: exit)
@@ -78,7 +87,7 @@ struct TableView: View {
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
             Spacer()
-            TopPlayerPill(model: model, player: 2)
+            TopPlayerPill(model: model, drag: drag, flights: flights, player: 2)
             Spacer()
             HStack(spacing: 4) {
                 Text("Toplam").foregroundStyle(Theme.muted)
@@ -114,6 +123,7 @@ struct TableView: View {
                 }
             }
             .opacity(drag.isDragging(.pile) ? 0.5 : 1)
+            .reportFrame { drag.deckFrame = $0 }
             .onTapGesture { if model.canDraw { model.drawFromPile() } }
             .tileDrag(.pile, tile: nil, enabled: model.canDraw, drag: drag, model: model)
             .accessibilityLabel("Ortadan çek, \(model.game.pile.count) taş kaldı")
@@ -151,6 +161,7 @@ struct TableView: View {
                     .onTapGesture { model.add(tileID: nil, to: meld.id) }
                     .reportFrame { drag.meldFrames[meld.id] = $0 }
                     .onDisappear { drag.meldFrames[meld.id] = nil }
+                    .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
             .padding(10)
@@ -180,6 +191,8 @@ struct TableView: View {
         .padding(.horizontal, 14).padding(.vertical, 5)
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         .padding(.horizontal, 8)
+        // Yazı değişirken eskisiyle üst üste binmesin.
+        .transaction { $0.animation = nil }
     }
 
     private var statusText: String {
@@ -193,10 +206,9 @@ struct TableView: View {
 
     // MARK: - Istakanın iki yanı
 
-    /// Istakanın solu: atma alanı (son attığın taş da burada durur) ve açılış sayacı.
+    /// Istakanın solu: açılış sayacı (yerden alınan taş kullanılamazsa "Geri bırak").
     private var rackInfo: some View {
         VStack(spacing: 6) {
-            DiscardZone(model: model, drag: drag)
             if model.game.mustUse != nil && model.canPlay {
                 Button("Geri bırak") { model.returnTakenDiscard() }
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 26))
@@ -227,7 +239,7 @@ struct TableView: View {
     /// Istakanın sağı: üç sabit düğme (düzen kaymasın diye sayı değişmez).
     private var actions: some View {
         VStack(spacing: 8) {
-            Button(model.me.opened == nil ? "Aç" : "İndir") { model.layMelds() }
+            Button(model.me.opened == nil ? "Aç" : "İndir") { withAnimation(.snappy) { model.layMelds() } }
                 .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
                 .disabled(!model.canPlay)
             Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
@@ -246,6 +258,7 @@ struct TableView: View {
 private struct DiscardZone: View {
     let model: GameModel
     let drag: DragController
+    let flights: FlightController
     private var isTargeted: Bool { drag.hovered == .discard }
 
     var body: some View {
@@ -258,6 +271,7 @@ private struct DiscardZone: View {
                               style: StrokeStyle(lineWidth: active ? 2 : 1, dash: [5, 3]))
             if let last = model.me.discards.last, !active {
                 TileView(tile: last, context: model.game.context, size: 0.62)
+                    .opacity(flights.hiddenDiscards.contains(GameModel.human) ? 0 : 1)
             } else {
                 Text(active ? "At" : "")
                     .font(Theme.display(15))
@@ -280,6 +294,7 @@ private struct DiscardZone: View {
 private struct PlayerCard: View {
     let model: GameModel
     let drag: DragController
+    let flights: FlightController
     let player: Int
     var showsTakeHint = false
 
@@ -302,6 +317,8 @@ private struct PlayerCard: View {
             if let last = state.discards.last {
                 let canTake = showsTakeHint && model.canDraw
                 let tile = TileView(tile: last, context: model.game.context, size: 0.66)
+                    .opacity(flights.hiddenDiscards.contains(player) ? 0 : 1)
+                    .reportFrame { drag.playerDiscardFrames[player] = $0 }
                     .overlay {
                         if canTake {
                             RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.brass, lineWidth: 2).padding(-4)
@@ -325,12 +342,16 @@ private struct PlayerCard: View {
         .padding(.vertical, 8)
         .frame(width: 74)
         .woodPanel(cornerRadius: 14, highlighted: isTurn)
+        .animation(.snappy, value: isTurn)
+        .reportFrame { drag.playerFrames[player] = $0 }
     }
 }
 
 /// Karşıdaki rakip: üst şeritte küçük bir hap.
 private struct TopPlayerPill: View {
     let model: GameModel
+    let drag: DragController
+    let flights: FlightController
     let player: Int
 
     var body: some View {
@@ -344,10 +365,14 @@ private struct TopPlayerPill: View {
                 .foregroundStyle(Theme.muted)
             if let last = state.discards.last {
                 TileView(tile: last, context: model.game.context, size: 0.48)
+                    .opacity(flights.hiddenDiscards.contains(player) ? 0 : 1)
+                    .reportFrame { drag.playerDiscardFrames[player] = $0 }
             }
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
+        .animation(.snappy, value: isTurn)
+        .reportFrame { drag.playerFrames[player] = $0 }
     }
 }
 

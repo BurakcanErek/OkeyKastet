@@ -30,6 +30,10 @@ final class DragController {
     var slotFrames: [Int: CGRect] = [:]
     var discardFrame: CGRect = .zero
     var meldFrames: [Int: CGRect] = [:]
+    // Uçan taş animasyonları için: deste ve rakiplerin yerleri.
+    var deckFrame: CGRect = .zero
+    var playerFrames: [Int: CGRect] = [:]
+    var playerDiscardFrames: [Int: CGRect] = [:]
 
     func isDragging(tileID: Int) -> Bool {
         if case let .tile(id)? = active?.item { return id == tileID }
@@ -55,12 +59,14 @@ final class DragController {
     func end(at location: CGPoint, model: GameModel) {
         guard let active else { return }
         let target = target(at: Self.tileCenter(location), for: active.item)
-        withAnimation(.snappy(duration: 0.2)) {
-            self.active = nil
-            hovered = nil
+        // Taş zaten parmakla hedefe götürüldü: hamle animasyonsuz uygulanır (kayma animasyonu
+        // taşı önce eski yerine götürüp yeniden kaydırırdı).
+        self.active = nil
+        hovered = nil
+        do {
             switch (active.item, target) {
             case let (.tile(id), .slot(slot)?): model.move(tileID: id, to: slot)
-            case let (.tile(id), .discard?): model.discard(tileID: id)
+            case let (.tile(id), .discard?): model.discard(tileID: id, dragged: true)
             case let (.tile(id), .meld(meldID)?): model.add(tileID: id, to: meldID)
             case let (.pile, .slot(slot)?): model.drawFromPile(into: slot)
             case let (.discard, .slot(slot)?): model.takeDiscard(into: slot)

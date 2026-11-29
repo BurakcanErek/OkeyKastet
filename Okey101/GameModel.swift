@@ -25,6 +25,16 @@ final class GameModel {
     let names: [String]
     let options: GameOptions
 
+    /// Son hamlelerin olayları (animasyon, ses, titreşim için). `eventSerial` her yayında artar.
+    private(set) var events: [TableEvent] = []
+    private(set) var eventSerial = 0
+
+    private func emit(_ newEvents: [TableEvent]) {
+        guard !newEvents.isEmpty else { return }
+        events = newEvents
+        eventSerial += 1
+    }
+
     init(options: GameOptions = .current()) {
         self.options = options
         names = [options.displayName, "Ayşe", "Elif", "Mert"]
@@ -127,16 +137,21 @@ final class GameModel {
     /// Ortadan çeker; `slot` verilirse çekilen taş o yuvaya konur (sürükleyerek çekme).
     func drawFromPile(into slot: Int? = nil) {
         let before = Set(me.hand.map(\.id))
-        perform { try $0.drawFromPile() }
+        guard perform({ try $0.drawFromPile() }) else { return }
         placeNewTile(notIn: before, at: slot)
+        let new = me.hand.first { !before.contains($0.id) }
+        var events: [TableEvent] = [.drew(player: Self.human, fromDiscard: false, tile: new, dragged: slot != nil)]
+        if let outcome { events.append(.handEnded(winner: outcome.winner)) }
+        emit(events)
     }
 
     /// Soldakinin attığı taşı alır; `slot` verilirse o yuvaya konur.
     func takeDiscard(into slot: Int? = nil) {
         let before = Set(me.hand.map(\.id))
-        perform { try $0.takeDiscard() }
+        guard perform({ try $0.takeDiscard() }) else { return }
         placeNewTile(notIn: before, at: slot)
         if let id = game.mustUse?.id { selected = id }
+        emit([.drew(player: Self.human, fromDiscard: true, tile: game.mustUse, dragged: slot != nil)])
     }
 
     private func placeNewTile(notIn before: Set<Int>, at slot: Int?) {
@@ -144,7 +159,9 @@ final class GameModel {
         move(tileID: new.id, to: slot)
     }
 
-    func returnTakenDiscard() { perform { try $0.returnTakenDiscard() } }
+    func returnTakenDiscard() {
+        if perform({ try $0.returnTakenDiscard() }) { emit([.placed]) }
+    }
 
     /// Istakadaki geçerli perlerle el açar ya da (açtıysa) yeni per indirir.
     func layMelds() {
@@ -157,18 +174,23 @@ final class GameModel {
         case nil:
             let setResult = Opening.evaluate(sets, in: context)
             if !sets.isEmpty, setResult.isValid || pairs.count < Opening.requiredPairs {
-                perform { try $0.open(sets) }
+                if perform({ try $0.open(sets) }) { emit([.laid(player: Self.human)]) }
             } else if pairs.count >= Opening.requiredPairs {
-                perform { try $0.open(pairs) }
+                if perform({ try $0.open(pairs) }) { emit([.laid(player: Self.human)]) }
             } else {
                 message = "Açmak için yan yana dizilmiş perler en az 101 puan ya da 5 çift olmalı (şu an \(rackSetPoints) puan, \(rackPairCount) çift)."
+                emit([.error])
             }
         case .sets:
-            guard !sets.isEmpty else { message = "Indirilecek geçerli seri/grup yok."; return }
-            for meld in sets { perform { try $0.lay(meld) } }
+            guard !sets.isEmpty else { message = "İndirilecek geçerli seri/grup yok."; emit([.error]); return }
+            var laid = false
+            for meld in sets where perform({ try $0.lay(meld) }) { laid = true }
+            if laid { emit([.laid(player: Self.human)]) }
         case .pairs:
-            guard !pairs.isEmpty else { message = "Indirilecek çift yok."; return }
-            for meld in pairs { perform { try $0.lay(meld) } }
+            guard !pairs.isEmpty else { message = "İndirilecek çift yok."; emit([.error]); return }
+            var laid = false
+            for meld in pairs where perform({ try $0.lay(meld) }) { laid = true }
+            if laid { emit([.laid(player: Self.human)]) }
         }
     }
 
@@ -178,18 +200,25 @@ final class GameModel {
             message = "İşlemek için bir taşı perin üstüne sürükle ya da seçip pere dokun."
             return
         }
-        perform { try $0.add(tile, to: meldID) }
+        if perform({ try $0.add(tile, to: meldID) }) { emit([.added]) }
         selected = nil
     }
 
     /// Taşı atar (sürükleyip atma alanına bırakınca ya da seçip atma alanına dokununca).
-    func discard(tileID: Int?) {
+    func discard(tileID: Int?, dragged: Bool = false) {
         guard let id = tileID ?? selected, let tile = tile(id) else {
             message = "Atmak için bir taşı buraya sürükle."
+            emit([.error])
             return
         }
-        perform { try $0.discard(tile) }
+        let fromSlot = slots.firstIndex(of: id)
+        let penaltyBefore = me.penalties
+        guard perform({ try $0.discard(tile) }) else { return }
         selected = nil
+        var events: [TableEvent] = [.discarded(player: Self.human, tile: tile, fromSlot: dragged ? nil : fromSlot)]
+        if me.penalties > penaltyBefore { events.append(.penalty(player: Self.human)) }
+        if let outcome { events.append(.handEnded(winner: outcome.winner)) }
+        emit(events)
         runBots()
     }
 
@@ -203,6 +232,7 @@ final class GameModel {
     func move(tileID: Int, to slot: Int) {
         guard let from = slots.firstIndex(of: tileID), from != slot else { return }
         slots.swapAt(from, slot)
+        emit([.placed])
     }
 
     /// Eldeki en iyi seri/grupları boşluklarla ayırarak dizer, kalanları renge göre sıralar.
@@ -288,14 +318,18 @@ final class GameModel {
         startHand()
     }
 
-    private func perform(_ move: (inout Game) throws -> Void) {
+    @discardableResult
+    private func perform(_ move: (inout Game) throws -> Void) -> Bool {
+        defer { syncSlots() }
         do {
             try move(&game)
             message = nil
+            return true
         } catch {
             message = (error as? MoveError)?.turkish ?? "\(error)"
+            emit([.error])
+            return false
         }
-        syncSlots()
     }
 
     /// Sıra botlardaysa her bot turunu kısa bir arayla oynatır.
@@ -305,15 +339,45 @@ final class GameModel {
             while let self, !self.game.isOver, self.game.current != Self.human {
                 try? await Task.sleep(for: self.options.botSpeed.delay)
                 if Task.isCancelled { return }
+                let before = self.game
                 do {
-                    try Bot.playTurn(&self.game)
+                    try withAnimation(.snappy) { try Bot.playTurn(&self.game) }
                 } catch {
                     self.message = "Bot hatası: \((error as? MoveError)?.turkish ?? "\(error)")"
                     return
                 }
                 self.syncSlots()
+                var events = Self.botEvents(before: before, after: self.game)
+                if !self.game.isOver && self.game.current == Self.human { events.append(.myTurn) }
+                self.emit(events)
             }
         }
+    }
+
+    /// Bir botun turunu önceki ve sonraki durumu karşılaştırarak olaylara çevirir.
+    private static func botEvents(before: Game, after: Game) -> [TableEvent] {
+        let bot = before.current
+        let previous = before.previousPlayer
+        var events: [TableEvent] = []
+        if after.pile.count < before.pile.count {
+            events.append(.drew(player: bot, fromDiscard: false, tile: nil, dragged: false))
+        } else if after.players[previous].discards.count < before.players[previous].discards.count {
+            events.append(.drew(player: bot, fromDiscard: true, tile: before.players[previous].discards.last, dragged: false))
+        }
+        let tableTiles = { (game: Game) in game.table.reduce(0) { $0 + $1.tiles.count } }
+        if tableTiles(after) > tableTiles(before) {
+            events.append(.laid(player: bot))
+        }
+        if after.players[bot].discards.count > before.players[bot].discards.count, let tile = after.players[bot].discards.last {
+            events.append(.discarded(player: bot, tile: tile, fromSlot: nil))
+        }
+        if after.players[bot].penalties > before.players[bot].penalties {
+            events.append(.penalty(player: bot))
+        }
+        if case let .over(outcome) = after.phase {
+            events.append(.handEnded(winner: outcome.winner))
+        }
+        return events
     }
 }
 
@@ -339,5 +403,26 @@ extension MoveError {
         case .mustUseTakenDiscard: "Yerden aldığın taşı bu turda kullanmalısın (ya da geri bırak)."
         case .mustKeepOneTile: "Elinde atmak için en az bir taş kalmalı."
         }
+    }
+}
+
+/// Masada olan bir şey: animasyon, ses ve titreşim bunlara göre çalışır.
+enum TableEvent: Equatable {
+    /// `tile` biliniyorsa (oyuncunun kendi çektiği ya da yerden alınan) yüzü görünür uçar.
+    case drew(player: Int, fromDiscard: Bool, tile: Tile?, dragged: Bool)
+    /// `fromSlot`: oyuncunun dokunarak attığı taşın ıstakadaki yeri (sürükleyerek attıysa nil).
+    case discarded(player: Int, tile: Tile, fromSlot: Int?)
+    case laid(player: Int)
+    case added
+    case placed
+    case penalty(player: Int)
+    case myTurn
+    case handEnded(winner: Int?)
+    case error
+}
+
+extension DealOutcome {
+    var winner: Int? {
+        if case let .finished(winner, _) = self { winner } else { nil }
     }
 }
