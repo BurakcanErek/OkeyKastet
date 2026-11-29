@@ -3,8 +3,14 @@ import SwiftUI
 /// Oyun masası: üç bot rakip, ortada perler ve deste, altta oyuncunun ıstakası.
 /// Oyun sırası saat yönünün tersine: Sen (alt) → Bot 1 (sağ) → Bot 2 (üst) → Bot 3 (sol).
 struct TableView: View {
+    /// Ana menüye dön.
+    let onExit: () -> Void
+    /// Aynı ayarlarla yeni oyun.
+    let onRestart: () -> Void
+
     @State private var model = GameModel()
     @State private var drag = DragController()
+    @State private var confirmsExit = false
 
     var body: some View {
         GeometryReader { geo in
@@ -14,7 +20,16 @@ struct TableView: View {
 
                 VStack(spacing: 6) {
                     HStack {
-                        Text("El \(model.handNumber)").font(.caption.bold()).foregroundStyle(.white.opacity(0.8))
+                        Button { confirmsExit = true } label: {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 30)
+                                .background(Capsule().fill(.black.opacity(0.25)))
+                        }
+                        .accessibilityLabel("Menü")
+                        Text("El \(model.handNumber)/\(model.options.handCount)")
+                            .font(.caption.bold()).foregroundStyle(.white.opacity(0.8))
                         Spacer()
                         PlayerBadge(model: model, drag: drag, player: 2)
                         Spacer()
@@ -40,11 +55,28 @@ struct TableView: View {
                 DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
 
                 if let outcome = model.outcome {
-                    ScoreOverlay(model: model, outcome: outcome)
+                    ScoreOverlay(model: model, outcome: outcome, onExit: exit, onRestart: restart)
                 }
             }
             .coordinateSpace(.named(DragController.space))
+            .confirmationDialog("Oyundan çıkılsın mı?", isPresented: $confirmsExit, titleVisibility: .visible) {
+                Button("Ana menüye dön", role: .destructive, action: exit)
+                Button("Yeni oyun başlat", action: restart)
+                Button("Oyuna devam et", role: .cancel) {}
+            } message: {
+                Text("Bu oyunun ilerlemesi kaydedilmez.")
+            }
         }
+    }
+
+    private func exit() {
+        model.stop()
+        onExit()
+    }
+
+    private func restart() {
+        model.stop()
+        onRestart()
     }
 
     // MARK: - Orta alan
@@ -285,12 +317,19 @@ private struct PlayerBadge: View {
 private struct ScoreOverlay: View {
     let model: GameModel
     let outcome: DealOutcome
+    let onExit: () -> Void
+    let onRestart: () -> Void
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 10) {
-                Text(title).font(.headline)
+                VStack(spacing: 2) {
+                    Text(title).font(.headline)
+                    if model.isGameOver {
+                        Text("Son el: " + handResult).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Grid(horizontalSpacing: 20, verticalSpacing: 6) {
                     GridRow {
                         Text("Oyuncu").bold()
@@ -298,17 +337,30 @@ private struct ScoreOverlay: View {
                         Text("Toplam").bold()
                     }
                     ForEach(0..<4, id: \.self) { player in
+                        let leading = model.isGameOver && model.leaders.contains(player)
                         GridRow {
                             Text(model.names[player])
                             Text("\(outcome.scores[player])")
-                            Text("\(model.totals[player] + outcome.scores[player])")
+                            Text("\(model.runningTotals[player])")
                         }
+                        .fontWeight(leading ? .heavy : .regular)
+                        .foregroundStyle(leading ? Color.orange : .primary)
                     }
                 }
                 .font(.callout.monospacedDigit())
-                Text("En düşük toplam kazanır.").font(.caption).foregroundStyle(.secondary)
-                Button("Yeni el") { model.newHand() }
-                    .buttonStyle(.borderedProminent)
+                if model.isGameOver {
+                    HStack(spacing: 12) {
+                        Button("Ana menü", action: onExit)
+                            .buttonStyle(.bordered)
+                        Button("Yeni oyun", action: onRestart)
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else {
+                    Text("El \(model.handNumber)/\(model.options.handCount) · En düşük toplam kazanır.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Sonraki el") { model.newHand() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
             .padding(20)
             .background(RoundedRectangle(cornerRadius: 14).fill(.regularMaterial))
@@ -316,9 +368,21 @@ private struct ScoreOverlay: View {
     }
 
     private var title: String {
+        if model.isGameOver {
+            let leaders = model.leaders
+            if leaders == [GameModel.human] { return "Oyunu kazandın! 🎉" }
+            if leaders.count == 4 { return "Oyun bitti — berabere" }
+            if leaders.count > 1 { return "Oyun bitti — berabere: " + leaders.map { model.names[$0] }.joined(separator: ", ") }
+            return "Oyun bitti — \(model.names[leaders[0]]) kazandı"
+        }
+        return handResult
+    }
+
+    /// Bu elin nasıl bittiği.
+    private var handResult: String {
         switch outcome {
-        case let .finished(winner, _): winner == GameModel.human ? "Bitirdin!" : "\(model.names[winner]) bitirdi"
-        case .abandoned: "Taşlar bitti — el puansız"
+        case let .finished(winner, _): return winner == GameModel.human ? "Bitirdin!" : "\(model.names[winner]) bitirdi"
+        case .abandoned: return "Taşlar bitti — el puansız"
         }
     }
 }
@@ -355,5 +419,5 @@ struct FlowLayout: Layout {
 }
 
 #Preview(traits: .landscapeLeft) {
-    TableView()
+    TableView(onExit: {}, onRestart: {})
 }

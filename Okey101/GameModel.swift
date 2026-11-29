@@ -22,18 +22,56 @@ final class GameModel {
     /// Dağıtım üreteci. Geliştirme sürümünde `-seed 42` başlatma ayarıyla sabitlenebilir.
     private var rng: SeededGenerator
 
-    let names = ["Sen", "Bot 1", "Bot 2", "Bot 3"]
+    let names: [String]
+    let options: GameOptions
 
-    init() {
+    init(options: GameOptions = .current()) {
+        self.options = options
+        names = [options.displayName, "Bot 1", "Bot 2", "Bot 3"]
         var rng = SeededGenerator(seed: Self.launchSeed ?? UInt64.random(in: 0...UInt64.max))
         let firstDealer = Int.random(in: 0..<4, using: &rng)
         dealer = firstDealer
-        game = Game(deal: Deal.make(dealer: firstDealer, using: &rng))
+        game = Game(deal: Deal.make(dealer: firstDealer, using: &rng), rules: options.rules)
         self.rng = rng
         slots = Array(repeating: nil, count: Self.slotsPerRow * Self.rowCount)
+        startHand()
+    }
+
+    private func startHand() {
         syncSlots()
-        arrangeBySets()
+        if options.autoArrange {
+            arrangeBySets()
+        } else {
+            // Otomatik dizme kapalıysa taşlar ıstakaya geldiği sırayla soldan dizilir.
+            layout(groups: [], rest: me.hand)
+        }
         runBots()
+    }
+
+    /// Masadan çıkarken bot turlarını durdurur.
+    func stop() {
+        botTask?.cancel()
+    }
+
+    // MARK: - Oyun sonu
+
+    /// Bu el oyunun son eli mi?
+    var isLastHand: Bool { handNumber >= options.handCount }
+
+    /// Oyun bitti mi (son el oynandı)?
+    var isGameOver: Bool { isLastHand && outcome != nil }
+
+    /// Bu el dahil toplam puanlar.
+    var runningTotals: [Int] {
+        guard let outcome else { return totals }
+        return zip(totals, outcome.scores).map(+)
+    }
+
+    /// Toplamı en düşük olan(lar).
+    var leaders: [Int] {
+        let totals = runningTotals
+        let best = totals.min() ?? 0
+        return totals.indices.filter { totals[$0] == best }
     }
 
     // MARK: - Durum
@@ -243,13 +281,11 @@ final class GameModel {
         handNumber += 1
         // Taşlar bitip el puansız kapandıysa aynı kişi yeniden dağıtır.
         if case .finished = outcome { dealer = (dealer + 1) % 4 }
-        game = Game(deal: Deal.make(dealer: dealer, using: &rng))
+        game = Game(deal: Deal.make(dealer: dealer, using: &rng), rules: options.rules)
         slots = Array(repeating: nil, count: slots.count)
         selected = nil
         message = nil
-        syncSlots()
-        arrangeBySets()
-        runBots()
+        startHand()
     }
 
     private func perform(_ move: (inout Game) throws -> Void) {
@@ -267,7 +303,7 @@ final class GameModel {
         botTask?.cancel()
         botTask = Task { [weak self] in
             while let self, !self.game.isOver, self.game.current != Self.human {
-                try? await Task.sleep(for: .milliseconds(900))
+                try? await Task.sleep(for: self.options.botSpeed.delay)
                 if Task.isCancelled { return }
                 do {
                     try Bot.playTurn(&self.game)

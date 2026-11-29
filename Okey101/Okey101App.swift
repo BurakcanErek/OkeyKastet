@@ -4,7 +4,7 @@ import SwiftUI
 struct Okey101App: App {
     var body: some Scene {
         WindowGroup {
-            TableView()
+            RootView()
         }
     }
 }
