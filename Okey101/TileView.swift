@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tek bir taşın görünümü.
+/// Tek bir taşın görünümü: krem, hafif kabartmalı, alt kenarı gölgeli; rakamlar tırnaklı yazı tipiyle.
 struct TileView: View {
     let tile: Tile
     let context: OkeyContext
@@ -10,18 +10,22 @@ struct TileView: View {
     var standsFor: Face?
 
     var body: some View {
+        let radius = 6 * size
         ZStack {
-            RoundedRectangle(cornerRadius: 6 * size)
-                .fill(Color(white: 0.97))
-                .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+            RoundedRectangle(cornerRadius: radius)
+                .fill(Theme.tileEdge)
+                .offset(y: 2.5 * size)
+            RoundedRectangle(cornerRadius: radius)
+                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
             content
         }
         .frame(width: 34 * size, height: 48 * size)
+        .shadow(color: .black.opacity(0.35), radius: 3 * size, y: 3 * size)
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: 6 * size).stroke(.cyan, lineWidth: 3)
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brassLight, lineWidth: 2.5)
             } else if context.isOkey(tile) {
-                RoundedRectangle(cornerRadius: 6 * size).stroke(.orange, lineWidth: 2)
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brass, lineWidth: 2)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -29,29 +33,30 @@ struct TileView: View {
             if context.isOkey(tile), case let .number(color, value) = standsFor {
                 Text("=\(value)")
                     .font(.system(size: 9 * max(size, 0.8), weight: .heavy))
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 3)
                     .background(Capsule().fill(color.swiftUIColor))
                     .foregroundStyle(.white)
-                    .offset(x: 4, y: -5)
+                    .offset(x: 5, y: -6)
             }
         }
-        .offset(y: selected ? -6 : 0)
+        .offset(y: selected ? -7 : 0)
         .accessibilityLabel(accessibilityText)
     }
 
     @ViewBuilder private var content: some View {
         switch tile.face {
         case let .number(color, value):
-            VStack(spacing: 2 * size) {
+            VStack(spacing: 3 * size) {
                 Text("\(value)")
-                    .font(.system(size: 20 * size, weight: .bold, design: .rounded))
+                    .font(Theme.display(21 * size))
                     .foregroundStyle(color.swiftUIColor)
-                Circle().fill(color.swiftUIColor).frame(width: 6 * size, height: 6 * size)
+                    .shadow(color: .white.opacity(0.8), radius: 0, y: 1)
+                Circle().fill(color.swiftUIColor).frame(width: 5.5 * size, height: 5.5 * size)
             }
         case .falseJoker:
             Image(systemName: "star.fill")
                 .font(.system(size: 18 * size))
-                .foregroundStyle(.green)
+                .foregroundStyle(Theme.star)
         }
     }
 
@@ -63,33 +68,19 @@ struct TileView: View {
     }
 }
 
-/// Kapalı taş (rakiplerin eli ve ortadaki deste).
+/// Ortadaki deste: üst üste kapalı taşlar.
 struct TileBack: View {
     var size: CGFloat = 1
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 6 * size)
-            .fill(Color(red: 0.93, green: 0.88, blue: 0.75))
-            .overlay(RoundedRectangle(cornerRadius: 6 * size).stroke(.black.opacity(0.2)))
-            .frame(width: 34 * size, height: 48 * size)
-    }
-}
-
-extension TileColor {
-    var swiftUIColor: Color {
-        switch self {
-        case .red: return Color(red: 0.82, green: 0.13, blue: 0.13)
-        case .yellow: return Color(red: 0.85, green: 0.6, blue: 0.0)
-        case .blue: return Color(red: 0.1, green: 0.35, blue: 0.8)
-        case .black: return Color(white: 0.12)
+        let radius = 6 * size
+        ZStack {
+            RoundedRectangle(cornerRadius: radius).fill(Theme.tileEdge).offset(x: 3 * size, y: 5 * size)
+            RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0xD8C8A4)).offset(x: 1.5 * size, y: 2.5 * size)
+            RoundedRectangle(cornerRadius: radius)
+                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
         }
-    }
-
-    var name: String {
-        switch self {
-        case .red: return "Kırmızı"
-        case .yellow: return "Sarı"
-        case .blue: return "Mavi"
-        case .black: return "Siyah"
-        }
+        .frame(width: 34 * size, height: 48 * size)
+        .shadow(color: .black.opacity(0.35), radius: 4 * size, y: 4 * size)
     }
 }

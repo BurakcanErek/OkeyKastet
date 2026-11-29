@@ -27,7 +27,7 @@ final class GameModel {
 
     init(options: GameOptions = .current()) {
         self.options = options
-        names = [options.displayName, "Bot 1", "Bot 2", "Bot 3"]
+        names = [options.displayName, "Ayşe", "Elif", "Mert"]
         var rng = SeededGenerator(seed: Self.launchSeed ?? UInt64.random(in: 0...UInt64.max))
         let firstDealer = Int.random(in: 0..<4, using: &rng)
         dealer = firstDealer

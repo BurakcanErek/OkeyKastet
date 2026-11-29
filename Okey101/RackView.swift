@@ -1,28 +1,32 @@
 import SwiftUI
 
-/// Oyuncunun ıstakası: 2 sıra × 15 yuva. Taşlar tutulup sürüklenerek yer değiştirir,
-/// dokununca seçilir. Yan yana duran taşlar bir per adayıdır; boşluk grupları ayırır.
+/// Oyuncunun ahşap ıstakası: 2 sıra × 15 yuva, her sıranın altında taşların dayandığı bir pervaz.
+/// Taşlar tutulup sürüklenerek yer değiştirir, dokununca seçilir.
+/// Yan yana duran taşlar bir per adayıdır; boşluk grupları ayırır.
 struct RackView: View {
     @Bindable var model: GameModel
     let drag: DragController
     let tileSize: CGFloat
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 7) {
             ForEach(0..<GameModel.rowCount, id: \.self) { row in
                 HStack(spacing: 3) {
                     ForEach(0..<GameModel.slotsPerRow, id: \.self) { col in
                         slot(row * GameModel.slotsPerRow + col)
                     }
                 }
+                .padding(.bottom, 3)
+                .overlay(alignment: .bottom) {
+                    // Pervaz: taşların oturduğu koyu çıta.
+                    Rectangle().fill(Theme.woodPanel).frame(height: 3)
+                }
             }
         }
-        .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(LinearGradient(colors: [Color(red: 0.6, green: 0.4, blue: 0.22), Color(red: 0.45, green: 0.28, blue: 0.14)],
-                                     startPoint: .top, endPoint: .bottom))
-        )
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(RackWood())
     }
 
     @ViewBuilder private func slot(_ index: Int) -> some View {
@@ -30,7 +34,7 @@ struct RackView: View {
         let hovered = drag.hovered == .slot(index)
         ZStack {
             RoundedRectangle(cornerRadius: 5)
-                .fill(hovered ? Color.yellow.opacity(0.35) : .black.opacity(0.12))
+                .fill(hovered ? Theme.brass.opacity(0.45) : .black.opacity(0.08))
                 .frame(width: 34 * tileSize, height: 48 * tileSize)
             if let id, let tile = model.tile(id) {
                 TileView(tile: tile, context: model.game.context, size: tileSize,
@@ -42,5 +46,38 @@ struct RackView: View {
             }
         }
         .reportFrame { drag.slotFrames[index] = $0 }
+    }
+}
+
+/// Ceviz damarlı ıstaka gövdesi.
+private struct RackWood: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(Theme.rackMid)
+            .overlay {
+                // Damarlar: ince, düzensiz aralıklı dikey çizgiler.
+                Canvas { context, size in
+                    var x: CGFloat = 0
+                    var step = 0
+                    while x < size.width {
+                        let width: CGFloat = [1.5, 3, 2, 4, 1][step % 5]
+                        let color = step % 3 == 0 ? Theme.rackLight : Theme.rackDark
+                        context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)),
+                                     with: .color(color.opacity(0.55)))
+                        x += width + [4, 6, 3, 7, 5][step % 5]
+                        step += 1
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            // Üstte ışık, altta gölge: kalın bir tahta hissi.
+            .overlay(alignment: .top) {
+                RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.12)).frame(height: 2).padding(.horizontal, 6)
+            }
+            .overlay(alignment: .bottom) {
+                UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
+                    .fill(.black.opacity(0.3)).frame(height: 5)
+            }
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 8)
     }
 }
