@@ -4,10 +4,15 @@ import SwiftUI
 struct RootView: View {
     /// Her yeni oyun yeni bir kimlik alır; masa sıfırdan kurulur.
     @State private var gameID: UUID?
+    @State private var showsIntro = true
 
     var body: some View {
         ZStack {
-            if let gameID {
+            if showsIntro {
+                IntroView { withAnimation(.easeInOut(duration: 0.45)) { showsIntro = false } }
+                    .transition(.opacity)
+                    .zIndex(1)
+            } else if let gameID {
                 TableView(onExit: { withAnimation { self.gameID = nil } },
                           onRestart: { self.gameID = UUID() })
                     .id(gameID)
@@ -77,9 +82,13 @@ struct MenuView: View {
 
 /// Logo: taşlarla bir bulmaca. KASTET yatay, OKEY dikey; ikisi K harfinde kesişir
 /// (Kastet, okeyin K'sinden türer). KASTET harfleri okeyin dört renginde.
-private struct LogoCrossword: View {
-    private let size: CGFloat = 1.05
-    private let gap: CGFloat = 4
+struct LogoCrossword: View {
+    var size: CGFloat = 1.05
+    /// Görünen taş sayısı (açılış animasyonu için); sıra: K, A, S, T, E, T, O, E, Y.
+    var revealed = LogoCrossword.tileCount
+    static let tileCount = 9
+
+    private var gap: CGFloat { 4 * size / 1.05 }
     private let kastetColors: [Color] = [
         TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor, TileColor.blue.swiftUIColor,
         TileColor.black.swiftUIColor, TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor,
@@ -87,18 +96,27 @@ private struct LogoCrossword: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: gap) {
-            LetterTile(letter: "O", color: Theme.wood, size: size)
+            tile("O", color: Theme.wood, order: 6, from: CGSize(width: 0, height: -40))
             HStack(spacing: gap) {
                 ForEach(Array("KASTET".enumerated()), id: \.offset) { index, letter in
-                    LetterTile(letter: letter, color: kastetColors[index], size: size, isShared: index == 0)
+                    tile(letter, color: kastetColors[index], order: index, isShared: index == 0,
+                         from: index == 0 ? .zero : CGSize(width: 40, height: 0))
                 }
             }
-            LetterTile(letter: "E", color: Theme.wood, size: size)
-            LetterTile(letter: "Y", color: Theme.wood, size: size)
+            tile("E", color: Theme.wood, order: 7, from: CGSize(width: 0, height: 40))
+            tile("Y", color: Theme.wood, order: 8, from: CGSize(width: 0, height: 40))
         }
         .accessibilityElement()
         .accessibilityLabel("Okey Kastet")
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func tile(_ letter: Character, color: Color, order: Int, isShared: Bool = false, from offset: CGSize) -> some View {
+        let shown = order < revealed
+        return LetterTile(letter: letter, color: color, size: size, isShared: isShared)
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown ? 1 : (isShared ? 1.6 : 0.8))
+            .offset(shown ? .zero : offset)
     }
 }
 
