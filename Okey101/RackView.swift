@@ -34,15 +34,46 @@ struct RackView: View {
                 TileView(tile: tile, context: model.game.context, size: tileSize,
                          selected: model.selected == id)
                     .onTapGesture { model.toggleSelection(id) }
-                    .draggable(String(id)) {
+                    .draggable(DragItem.tile(id).text) {
                         TileView(tile: tile, context: model.game.context, size: tileSize)
                     }
             }
         }
         .dropDestination(for: String.self) { items, _ in
-            guard let text = items.first, let dragged = Int(text) else { return false }
-            withAnimation(.snappy(duration: 0.2)) { model.move(tileID: dragged, to: index) }
+            guard let item = items.first.flatMap(DragItem.init) else { return false }
+            withAnimation(.snappy(duration: 0.2)) {
+                switch item {
+                case let .tile(id): model.move(tileID: id, to: index)
+                case .pile: model.drawFromPile(into: index)
+                case .discard: model.takeDiscard(into: index)
+                }
+            }
             return true
+        }
+    }
+}
+
+/// Sürüklenen şey: ıstakadaki bir taş, ortadaki deste ya da soldakinin attığı taş.
+enum DragItem {
+    case tile(Int)
+    case pile
+    case discard
+
+    init?(_ text: String) {
+        switch text {
+        case "pile": self = .pile
+        case "discard": self = .discard
+        default:
+            guard text.hasPrefix("tile:"), let id = Int(text.dropFirst(5)) else { return nil }
+            self = .tile(id)
+        }
+    }
+
+    var text: String {
+        switch self {
+        case let .tile(id): "tile:\(id)"
+        case .pile: "pile"
+        case .discard: "discard"
         }
     }
 }

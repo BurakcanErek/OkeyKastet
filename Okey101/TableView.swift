@@ -71,19 +71,20 @@ struct TableView: View {
                         Text("Gösterge").font(.caption2).foregroundStyle(.white.opacity(0.8))
                         TileView(tile: model.game.indicatorTile, context: model.game.context, size: 0.8)
                     }
-                    Button { model.drawFromPile() } label: {
-                        ZStack {
-                            TileBack(size: 0.8)
-                            Text("\(model.game.pile.count)").font(.caption.bold()).foregroundStyle(.black.opacity(0.6))
-                        }
+                    // Deste: dokununca ya da ıstakaya sürükleyince çeker.
+                    ZStack {
+                        TileBack(size: 0.8)
+                        Text("\(model.game.pile.count)").font(.caption.bold()).foregroundStyle(.black.opacity(0.6))
                     }
-                    .disabled(!model.canDraw)
                     .overlay {
                         if model.canDraw {
                             RoundedRectangle(cornerRadius: 6).stroke(.yellow, lineWidth: 2)
                         }
                     }
+                    .onTapGesture { if model.canDraw { model.drawFromPile() } }
+                    .draggable(DragItem.pile.text) { TileBack(size: 0.8) }
                     .accessibilityLabel("Ortadan çek")
+                    .accessibilityAddTraits(.isButton)
                 }
 
                 ScrollView {
@@ -97,7 +98,12 @@ struct TableView: View {
                             }
                             .padding(3)
                             .background(RoundedRectangle(cornerRadius: 5).fill(.black.opacity(0.15)))
-                            .onTapGesture { model.addSelected(to: meld.id) }
+                            .onTapGesture { model.add(tileID: nil, to: meld.id) }
+                            .dropDestination(for: String.self) { items, _ in
+                                guard case let .tile(id)? = items.first.flatMap(DragItem.init) else { return false }
+                                model.add(tileID: id, to: meld.id)
+                                return true
+                            }
                         }
                     }
                     .padding(4)
@@ -114,24 +120,23 @@ struct TableView: View {
         guard model.isMyTurn else { return "\(model.names[model.game.current]) oynuyor…" }
         if model.game.phase == .draw { return "Sıra sende: ortadan çek ya da soldakinin taşını al" }
         if model.game.mustUse != nil { return "Aldığın taşı bir perde kullan, sonra bir taş at" }
-        return "Per indir / işle, sonra bir taş seçip at"
+        return "Per indir / işle, sonra bir taşı atma alanına sürükle"
     }
 
     // MARK: - Düğmeler
 
-    /// Istakanın solu: son attığın taş ve açılış sayacı. Sabit genişlikte, düzen kaymasın.
+    /// Istakanın solu: atma alanı (son attığın taş da burada durur) ve açılış sayacı.
     private var rackInfo: some View {
-        VStack(spacing: 8) {
-            VStack(spacing: 2) {
-                Text("Attığın").font(.caption2).foregroundStyle(.white.opacity(0.7))
-                if let last = model.me.discards.last {
-                    TileView(tile: last, context: model.game.context, size: 0.6)
-                } else {
-                    RoundedRectangle(cornerRadius: 4).stroke(.white.opacity(0.25), style: StrokeStyle(dash: [3]))
-                        .frame(width: 34 * 0.6, height: 48 * 0.6)
-                }
-            }
-            if model.me.opened == nil {
+        VStack(spacing: 6) {
+            DiscardZone(model: model)
+            if model.game.mustUse != nil && model.canPlay {
+                Button("Geri\nbırak") { model.returnTakenDiscard() }
+                    .font(.caption2.bold())
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(Capsule().fill(.purple))
+            } else if model.me.opened == nil {
                 VStack(spacing: 0) {
                     Text("\(model.rackSetPoints)").font(.callout.bold().monospacedDigit())
                         .foregroundStyle(model.rackSetPoints >= Opening.requiredPoints ? .yellow : .white)
@@ -156,21 +161,10 @@ struct TableView: View {
             Button(model.me.opened == nil ? "Aç" : "İndir") { model.layMelds() }
                 .buttonStyle(ActionButtonStyle(color: .blue))
                 .disabled(!model.canPlay)
-            Button("At") { model.discardSelected() }
-                .buttonStyle(ActionButtonStyle(color: .orange))
-                .disabled(!model.canPlay || model.selected == nil)
-            if model.game.mustUse != nil && model.canPlay {
-                Button("Geri bırak") { model.returnTakenDiscard() }
-                    .buttonStyle(ActionButtonStyle(color: .purple))
-            } else {
-                Menu {
-                    Button("Seri/grup diz") { withAnimation { model.arrangeBySets() } }
-                    Button("Çift diz") { withAnimation { model.arrangeByPairs() } }
-                } label: {
-                    Text("Diz")
-                }
+            Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
                 .buttonStyle(ActionButtonStyle(color: .teal))
-            }
+            Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
+                .buttonStyle(ActionButtonStyle(color: .indigo))
         }
         .frame(width: 96)
     }
@@ -196,6 +190,46 @@ private struct ActionButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Atma alanı
+
+/// Taş buraya sürüklenince atılır. Seçili bir taş varken dokunmak da atar.
+/// Son attığın taş burada görünür (sağdaki oyuncu onu alabilir).
+private struct DiscardZone: View {
+    let model: GameModel
+    @State private var isTargeted = false
+
+    var body: some View {
+        let active = model.canPlay
+        VStack(spacing: 2) {
+            Text(active ? "At" : "Attığın")
+                .font(.caption2.bold())
+                .foregroundStyle(active ? .orange : .white.opacity(0.7))
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(active ? Color.orange.opacity(isTargeted ? 0.5 : 0.2) : .clear)
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(active ? Color.orange : .white.opacity(0.25),
+                            style: StrokeStyle(lineWidth: active ? 2 : 1, dash: active ? [] : [3]))
+                if let last = model.me.discards.last {
+                    TileView(tile: last, context: model.game.context, size: 0.6)
+                        .opacity(active ? 0.5 : 1)
+                }
+            }
+            .frame(width: 44, height: 52)
+            .scaleEffect(isTargeted ? 1.1 : 1)
+            .animation(.snappy(duration: 0.15), value: isTargeted)
+            .contentShape(Rectangle())
+            .onTapGesture { if active { model.discard(tileID: nil) } }
+            .dropDestination(for: String.self) { items, _ in
+                guard case let .tile(id)? = items.first.flatMap(DragItem.init) else { return false }
+                model.discard(tileID: id)
+                return true
+            } isTargeted: { isTargeted = $0 }
+            .accessibilityLabel("Atma alanı")
+        }
+    }
+}
+
 // MARK: - Rakip rozeti
 
 private struct PlayerBadge: View {
@@ -218,14 +252,21 @@ private struct PlayerBadge: View {
             }
             if let last = state.discards.last {
                 let canTake = showsTakeHint && model.canDraw
-                Button { model.takeDiscard() } label: {
-                    TileView(tile: last, context: model.game.context, size: 0.7)
+                let tile = TileView(tile: last, context: model.game.context, size: 0.7)
+                    .overlay {
+                        if canTake { RoundedRectangle(cornerRadius: 5).stroke(.yellow, lineWidth: 2) }
+                    }
+                    .accessibilityLabel(canTake ? "Yerdeki taşı al" : "Son atılan taş")
+                if showsTakeHint {
+                    // Soldakinin taşı: dokununca ya da ıstakaya sürükleyince alınır.
+                    tile
+                        .onTapGesture { if canTake { model.takeDiscard() } }
+                        .draggable(DragItem.discard.text) {
+                            TileView(tile: last, context: model.game.context, size: 0.7)
+                        }
+                } else {
+                    tile
                 }
-                .disabled(!canTake)
-                .overlay {
-                    if canTake { RoundedRectangle(cornerRadius: 5).stroke(.yellow, lineWidth: 2) }
-                }
-                .accessibilityLabel(canTake ? "Yerdeki taşı al" : "Son atılan taş")
             }
         }
         .foregroundStyle(.white)

@@ -86,11 +86,24 @@ final class GameModel {
 
     // MARK: - Oyuncu hamleleri
 
-    func drawFromPile() { perform { try $0.drawFromPile() } }
+    /// Ortadan çeker; `slot` verilirse çekilen taş o yuvaya konur (sürükleyerek çekme).
+    func drawFromPile(into slot: Int? = nil) {
+        let before = Set(me.hand.map(\.id))
+        perform { try $0.drawFromPile() }
+        placeNewTile(notIn: before, at: slot)
+    }
 
-    func takeDiscard() {
+    /// Soldakinin attığı taşı alır; `slot` verilirse o yuvaya konur.
+    func takeDiscard(into slot: Int? = nil) {
+        let before = Set(me.hand.map(\.id))
         perform { try $0.takeDiscard() }
+        placeNewTile(notIn: before, at: slot)
         if let id = game.mustUse?.id { selected = id }
+    }
+
+    private func placeNewTile(notIn before: Set<Int>, at slot: Int?) {
+        guard let slot, let new = me.hand.first(where: { !before.contains($0.id) }) else { return }
+        move(tileID: new.id, to: slot)
     }
 
     func returnTakenDiscard() { perform { try $0.returnTakenDiscard() } }
@@ -121,19 +134,20 @@ final class GameModel {
         }
     }
 
-    /// Seçili taşı masadaki pere işler.
-    func addSelected(to meldID: Int) {
-        guard let id = selected, let tile = tile(id) else {
-            message = "Önce ıstakadan işlenecek taşı seç."
+    /// Taşı masadaki pere işler (sürükleyip perin üstüne bırakınca ya da seçip pere dokununca).
+    func add(tileID: Int?, to meldID: Int) {
+        guard let id = tileID ?? selected, let tile = tile(id) else {
+            message = "İşlemek için bir taşı perin üstüne sürükle ya da seçip pere dokun."
             return
         }
         perform { try $0.add(tile, to: meldID) }
         selected = nil
     }
 
-    func discardSelected() {
-        guard let id = selected, let tile = tile(id) else {
-            message = "Önce atılacak taşı seç."
+    /// Taşı atar (sürükleyip atma alanına bırakınca ya da seçip atma alanına dokununca).
+    func discard(tileID: Int?) {
+        guard let id = tileID ?? selected, let tile = tile(id) else {
+            message = "Atmak için bir taşı buraya sürükle."
             return
         }
         perform { try $0.discard(tile) }
