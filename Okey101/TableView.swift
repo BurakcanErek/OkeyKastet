@@ -44,7 +44,7 @@ struct TableView: View {
                 }
 
                 if showsMenu {
-                    GamePanel(tabs: [.game, .settings, .rules],
+                    GamePanel(tabs: [.game, .settings, .rules], initial: .settings,
                               gameActions: .init(onRestart: restart, onExit: exit)) {
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
                     }
@@ -74,14 +74,7 @@ struct TableView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { withAnimation(.snappy(duration: 0.25)) { showsMenu = true } } label: {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.brass)
-                    .frame(width: 36, height: 30)
-                    .woodPanel(cornerRadius: 10)
-            }
-            .accessibilityLabel("Menü")
+            menuButton
             Text("El \(model.handNumber) / \(model.options.handCount)")
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
@@ -97,6 +90,26 @@ struct TableView: View {
             .woodPanel(cornerRadius: 10)
         }
         .frame(height: 34)
+    }
+
+    /// Sol üstteki tek menü düğmesi: pirinç zeminli, panel Ayarlar sekmesinde açılır
+    /// (Oyun ve Kurallar sekmeleri de panelde).
+    private var menuButton: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { showsMenu = true }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "gearshape.fill").font(.system(size: 14, weight: .bold))
+                Text("Ayarlar").font(.system(size: 13, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(Theme.wood)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 30)
+            .background(RoundedRectangle(cornerRadius: 10)
+                .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.brassLight, lineWidth: 1))
+        }
+        .accessibilityLabel("Ayarlar ve menü")
     }
 
     // MARK: - Gösterge ve deste
@@ -286,12 +299,17 @@ struct TableView: View {
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
             Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
-            VStack(spacing: 0) {
+            Button { withAnimation(.snappy) { model.showHint() } } label: {
+                Label("İpucu", systemImage: "lightbulb.fill")
+            }
+            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 30))
+            .disabled(!model.isMyTurn)
+            HStack(spacing: 3) {
                 Text("\(model.rackTiles.count)")
-                    .font(Theme.display(17))
+                    .font(Theme.display(13))
                     .foregroundStyle(model.rackTiles.count >= KastetGame.maxHand ? Color(hex: 0xF08A7E) : Theme.cream)
                     .monospacedDigit()
-                Text("taş").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text("taş").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: 74)

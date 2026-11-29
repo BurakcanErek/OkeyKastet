@@ -211,6 +211,34 @@ final class GameModel {
         emit([.placed])
     }
 
+    /// İpucu: botun bu durumda yapacağı hamleyi taslağa yerleştirir (elden konan taşlar pirinç çerçeveli görünür).
+    /// Oyuncu "Tamam" ile onaylar ya da "Geri al" ile vazgeçer. Hamle yoksa çek/pas önerir.
+    func showHint() {
+        guard isMyTurn else { return }
+        if draftChanged { undoDraft() }
+        var trial = game
+        do {
+            try KastetBot.playTurn(&trial)
+        } catch {
+            message = "Şu an bir ipucu bulunamadı."
+            emit([.error])
+            return
+        }
+        let remaining = Set(trial.players[Self.human].hand.map(\.id))
+        let played = me.hand.filter { !remaining.contains($0.id) }
+        guard !played.isEmpty else {
+            message = game.canPass ? "Açabileceğin bir hamle yok — pas geç." : "Açabileceğin bir hamle yok — ortadan çek."
+            emit([.myTurn])
+            return
+        }
+        for tile in played { takeFromRack(tile.id) }
+        draft = trial.table.map { DraftMeld(id: newDraftID(), tiles: $0.tiles) }
+        draftPairs = trial.pairs.dropFirst(game.pairs.count).map { DraftMeld(id: newDraftID(), tiles: $0.tiles) }
+        movedTableTiles = true
+        message = "İpucu masada: \(played.count) taş. \"Tamam\" ile onayla ya da \"Geri al\"."
+        emit([.placed])
+    }
+
     // MARK: - Taslak düzenleme (sürükle-bırak)
 
     /// Istakadaki taşı masadaki bir pere ya da yeni bir pere koyar (`meldID` nil: yeni per).
