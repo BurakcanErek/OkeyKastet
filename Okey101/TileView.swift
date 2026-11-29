@@ -4,44 +4,73 @@ import SwiftUI
 struct TileView: View {
     let tile: Tile
     let context: OkeyContext
+    var size: CGFloat = 1
+    var selected = false
+    /// Masadaki okeyin temsil ettiği yüz (küçük not olarak gösterilir).
+    var standsFor: Face?
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 6 * size)
                 .fill(Color(white: 0.97))
                 .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
             content
         }
-        .frame(width: 34, height: 48)
+        .frame(width: 34 * size, height: 48 * size)
         .overlay {
-            if context.isOkey(tile) {
-                RoundedRectangle(cornerRadius: 6).stroke(.orange, lineWidth: 2)
+            if selected {
+                RoundedRectangle(cornerRadius: 6 * size).stroke(.cyan, lineWidth: 3)
+            } else if context.isOkey(tile) {
+                RoundedRectangle(cornerRadius: 6 * size).stroke(.orange, lineWidth: 2)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            // Masadaki okeyin yerine geçtiği sayı (örn. "=8").
+            if context.isOkey(tile), case let .number(color, value) = standsFor {
+                Text("=\(value)")
+                    .font(.system(size: 9 * max(size, 0.8), weight: .heavy))
+                    .padding(.horizontal, 2)
+                    .background(Capsule().fill(color.swiftUIColor))
+                    .foregroundStyle(.white)
+                    .offset(x: 4, y: -5)
+            }
+        }
+        .offset(y: selected ? -6 : 0)
         .accessibilityLabel(accessibilityText)
     }
 
     @ViewBuilder private var content: some View {
         switch tile.face {
         case let .number(color, value):
-            VStack(spacing: 2) {
+            VStack(spacing: 2 * size) {
                 Text("\(value)")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 20 * size, weight: .bold, design: .rounded))
                     .foregroundStyle(color.swiftUIColor)
-                Circle().fill(color.swiftUIColor).frame(width: 6, height: 6)
+                Circle().fill(color.swiftUIColor).frame(width: 6 * size, height: 6 * size)
             }
         case .falseJoker:
             Image(systemName: "star.fill")
-                .font(.system(size: 18))
+                .font(.system(size: 18 * size))
                 .foregroundStyle(.green)
         }
     }
 
     private var accessibilityText: String {
         switch tile.face {
-        case let .number(color, value): return "\(color.name) \(value)"
+        case let .number(color, value): return "\(color.name) \(value)" + (context.isOkey(tile) ? ", okey" : "")
         case .falseJoker: return "Sahte okey"
         }
+    }
+}
+
+/// Kapalı taş (rakiplerin eli ve ortadaki deste).
+struct TileBack: View {
+    var size: CGFloat = 1
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6 * size)
+            .fill(Color(red: 0.93, green: 0.88, blue: 0.75))
+            .overlay(RoundedRectangle(cornerRadius: 6 * size).stroke(.black.opacity(0.2)))
+            .frame(width: 34 * size, height: 48 * size)
     }
 }
 

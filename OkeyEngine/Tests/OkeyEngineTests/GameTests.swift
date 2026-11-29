@@ -1,20 +1,10 @@
 import Testing
 @testable import OkeyEngine
 
-/// Tekrarlanabilir testler için tohumlu rastgele sayı üreteci.
-struct SplitMix64: RandomNumberGenerator {
-    var state: UInt64
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-}
+typealias SplitMix64 = SeededGenerator
 
 private func newGame(seed: UInt64) -> Game {
-    var rng = SplitMix64(state: seed)
+    var rng = SplitMix64(seed: seed)
     return Game(deal: Deal.make(dealer: Int(seed % 4), using: &rng))
 }
 
@@ -110,5 +100,43 @@ struct BotTests {
         if case let .finished(winner, scores) = outcome {
             #expect(scores[winner] < 0 || game.players[winner].penalties > 0)
         }
+    }
+}
+
+@Suite("İşleme ve bitiş")
+struct AddAndFinishTests {
+    @Test func addToTableThenFinish() throws {
+        var id = 0
+        func t(_ c: TileColor, _ v: Int) -> Tile { id += 1; return Tile(id: id, face: .number(c, v)) }
+        let run = [t(.blue, 10), t(.blue, 11), t(.blue, 12), t(.blue, 13)]          // 46
+        let group = [t(.red, 13), t(.yellow, 13), t(.black, 13)]                   // 39
+        let yellow = [t(.yellow, 9), t(.yellow, 10), t(.yellow, 11)]               // 30
+        let extra = t(.blue, 9)
+        let last = t(.black, 1)
+        let me = run + group + yellow + [extra, last]
+        let others = (1...3).map { p in (1...21).map { v in Tile(id: 500 + p * 100 + v, face: .number(.red, (v % 13) + 1)) } }
+        let deal = Deal(context: OkeyContext(indicator: .number(.red, 5)),
+                        indicatorTile: Tile(id: 999, face: .number(.red, 5)),
+                        hands: [me] + others, pile: [], dealer: 3)
+        var game = Game(deal: deal)
+        #expect(game.current == 0)
+
+        try game.open([run, group, yellow])
+        #expect(game.players[0].opened == .sets)
+        #expect(game.table.count == 3)
+
+        // Mavi 9 mavi 10-13 serisinin başına işlenir.
+        let runID = game.table[0].id
+        #expect(game.playableMelds(for: extra) == [runID])
+        try game.add(extra, to: runID)
+        #expect(game.table[0].tiles.first == extra)
+
+        try game.discard(last)
+        guard case let .over(.finished(winner, scores)) = game.phase else {
+            Issue.record("El bitmedi"); return
+        }
+        #expect(winner == 0)
+        #expect(scores[0] == -101)
+        #expect(scores[1] == 202) // açmamış
     }
 }
