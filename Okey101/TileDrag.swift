@@ -10,12 +10,13 @@ final class DragController {
     /// hedef de taşın göründüğü yere göre bulunur.
     nonisolated static let lift: CGFloat = 18
 
-    struct Active {
-        let item: DragItem
-        /// Ekranda parmağın altında çizilecek taş (deste için nil: kapalı taş çizilir).
-        let tile: Tile?
-        var location: CGPoint
-    }
+    /// Sürüklenen şey ve parmağın altında çizilecek taş (deste için nil: kapalı taş çizilir).
+    /// Yalnızca sürükleme başlarken ve biterken değişir: taşlar "sürüklenen ben miyim?" diye
+    /// buna bakar, parmak her kıpırdadığında bütün taşlar yeniden çizilmesin.
+    private(set) var item: DragItem?
+    private(set) var tile: Tile?
+    /// Parmağın konumu; her karede değişir, yalnızca süzülen taş okur.
+    private(set) var location: CGPoint = .zero
 
     enum Target: Equatable {
         case slot(Int)
@@ -27,33 +28,38 @@ final class DragController {
         case pairs
     }
 
-    private(set) var active: Active?
+    /// Parmağın altındaki hedef; yalnızca değişince yazılır.
     private(set) var hovered: Target?
 
-    // Hedeflerin ekrandaki yerleri (masa koordinatlarında).
-    var slotFrames: [Int: CGRect] = [:]
-    var meldFrames: [Int: CGRect] = [:]
-    var newMeldFrame: CGRect = .zero
-    var pairsFrame: CGRect = .zero
+    // Hedeflerin ekrandaki yerleri (masa koordinatlarında). Görünümler okumaz; gözlem dışı.
+    @ObservationIgnored var slotFrames: [Int: CGRect] = [:]
+    @ObservationIgnored var meldFrames: [Int: CGRect] = [:]
+    @ObservationIgnored var newMeldFrame: CGRect = .zero
+    @ObservationIgnored var pairsFrame: CGRect = .zero
     // Uçan taş animasyonları için: deste ve rakiplerin yerleri.
-    var deckFrame: CGRect = .zero
-    var playerFrames: [Int: CGRect] = [:]
+    @ObservationIgnored var deckFrame: CGRect = .zero
+    @ObservationIgnored var playerFrames: [Int: CGRect] = [:]
 
     func isDragging(tileID: Int) -> Bool {
-        switch active?.item {
+        switch item {
         case let .tile(id)?, let .tableTile(id)?: id == tileID
         default: false
         }
     }
 
     func isDragging(_ item: DragItem) -> Bool {
-        if case .pile? = active?.item, case .pile = item { return true }
+        if case .pile? = self.item, case .pile = item { return true }
         return false
     }
 
     func update(_ item: DragItem, tile: Tile?, at location: CGPoint) {
-        active = Active(item: item, tile: tile, location: location)
-        hovered = target(at: Self.tileCenter(location), for: item)
+        if self.item != item {
+            self.item = item
+            self.tile = tile
+        }
+        self.location = location
+        let target = target(at: Self.tileCenter(location), for: item)
+        if target != hovered { hovered = target }
     }
 
     static func tileCenter(_ finger: CGPoint) -> CGPoint {
@@ -61,12 +67,13 @@ final class DragController {
     }
 
     func end(at location: CGPoint, model: GameModel) {
-        guard let active else { return }
-        let target = target(at: Self.tileCenter(location), for: active.item)
+        guard let item else { return }
+        let target = target(at: Self.tileCenter(location), for: item)
         // Taş zaten parmakla hedefe götürüldü: hamle animasyonsuz uygulanır.
-        self.active = nil
+        self.item = nil
+        tile = nil
         hovered = nil
-        switch (active.item, target) {
+        switch (item, target) {
         case let (.tile(id), .slot(slot)?): model.move(tileID: id, to: slot)
         case let (.tile(id), .meld(meldID)?): model.placeHandTile(id, inMeld: meldID)
         case let (.tile(id), .newMeld?): model.placeHandTile(id, inMeld: nil)
@@ -133,9 +140,9 @@ struct DragOverlay: View {
     let tileSize: CGFloat
 
     var body: some View {
-        if let active = drag.active {
+        if drag.item != nil {
             Group {
-                if let tile = active.tile {
+                if let tile = drag.tile {
                     TileView(tile: tile, context: context, size: tileSize)
                 } else {
                     TileBack(size: tileSize)
@@ -144,7 +151,7 @@ struct DragOverlay: View {
             .scaleEffect(1.15)
             .shadow(color: .black.opacity(0.4), radius: 6, y: 4)
             // Parmak taşı kapatmasın: taş parmağın biraz üstünde durur.
-            .position(DragController.tileCenter(active.location))
+            .position(DragController.tileCenter(drag.location))
             .allowsHitTesting(false)
         }
     }

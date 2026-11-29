@@ -34,10 +34,8 @@ struct RackView: View {
 
     @ViewBuilder private func slot(_ index: Int) -> some View {
         let id = model.slots[index]
-        let hovered = drag.hovered == .slot(index)
         ZStack {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(hovered ? Theme.brass.opacity(0.45) : .black.opacity(0.08))
+            SlotHighlight(drag: drag, index: index)
                 .frame(width: 34 * tileSize, height: 48 * tileSize)
             if let id, let tile = model.tile(id) {
                 TileView(tile: tile, context: model.game.context, size: tileSize,
@@ -50,6 +48,18 @@ struct RackView: View {
             }
         }
         .reportFrame { drag.slotFrames[index] = $0 }
+    }
+}
+
+/// Yuvanın zemini; sürüklenen taş üstündeyken pirinç yanar. Vurgu burada okunur ki
+/// parmak yuvadan yuvaya geçerken bütün ıstaka yeniden çizilmesin.
+private struct SlotHighlight: View {
+    let drag: DragController
+    let index: Int
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5)
+            .fill(drag.hovered == .slot(index) ? Theme.brass.opacity(0.45) : .black.opacity(0.08))
     }
 }
 

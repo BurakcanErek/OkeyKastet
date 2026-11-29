@@ -174,7 +174,7 @@ struct TableView: View {
                                 .transition(.scale(scale: 0.5).combined(with: .opacity))
                         }
                         if model.isMyTurn && model.draft.count < KastetGame.seriesAreas {
-                            NewMeldZone(drag: drag, isTargeted: drag.hovered == .newMeld)
+                            NewMeldZone(drag: drag)
                         }
                     }
                     if showsPairs {
@@ -256,13 +256,7 @@ struct TableView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.brass, lineWidth: 1.5))
                 }
                 if model.isMyTurn && model.pairsAllowed {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Theme.brass.opacity(drag.hovered == .pairs ? 1 : 0.5),
-                                      style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                        .frame(width: 46, height: 34)
-                        .overlay(Text("+ Çift").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.brass))
-                        .reportFrame { drag.pairsFrame = $0 }
-                        .onDisappear { drag.pairsFrame = .zero }
+                    PairsDropZone(drag: drag)
                 }
             }
         }
@@ -364,7 +358,6 @@ private struct DraftMeldView: View {
     var body: some View {
         let arranged = model.arranged(meld)
         let tiles = arranged?.tiles ?? meld.tiles
-        let hovered = drag.hovered == .meld(meld.id)
         HStack(spacing: 2) {
             ForEach(tiles) { tile in
                 TileView(tile: tile, context: model.game.context, size: tileSize)
@@ -378,28 +371,53 @@ private struct DraftMeldView: View {
             }
         }
         .padding(4)
-        .background {
+        .background { MeldHoverHighlight(drag: drag, meldID: meld.id, invalid: arranged == nil) }
+        .reportFrame { drag.meldFrames[meld.id] = $0 }
+        .onDisappear { drag.meldFrames[meld.id] = nil }
+    }
+}
+
+/// Çift alanına bırakma kutusu (vurgusu kendi içinde okunur: masa yeniden çizilmesin).
+private struct PairsDropZone: View {
+    let drag: DragController
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(Theme.brass.opacity(drag.hovered == .pairs ? 1 : 0.5),
+                          style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            .frame(width: 46, height: 34)
+            .overlay(Text("+ Çift").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.brass))
+            .reportFrame { drag.pairsFrame = $0 }
+            .onDisappear { drag.pairsFrame = .zero }
+    }
+}
+
+/// Bir perin sürükleme vurgusu (zemin ve çerçeve). Yalnızca bu küçük görünüm yeniden çizilir.
+private struct MeldHoverHighlight: View {
+    let drag: DragController
+    let meldID: Int
+    let invalid: Bool
+
+    var body: some View {
+        let hovered = drag.hovered == .meld(meldID)
+        ZStack {
             RoundedRectangle(cornerRadius: 8)
                 .fill(hovered ? Theme.brass.opacity(0.25) : .black.opacity(0.08))
-        }
-        .overlay {
-            if arranged == nil {
+            if invalid {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xF08A7E), lineWidth: 2)
             } else if hovered {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.brass, lineWidth: 2)
             }
         }
-        .reportFrame { drag.meldFrames[meld.id] = $0 }
-        .onDisappear { drag.meldFrames[meld.id] = nil }
     }
 }
 
 /// Yeni per açma alanı: üzerine taş bırakılınca yeni bir per başlar.
 private struct NewMeldZone: View {
     let drag: DragController
-    let isTargeted: Bool
 
     var body: some View {
+        let isTargeted = drag.hovered == .newMeld
         RoundedRectangle(cornerRadius: 8)
             .fill(Theme.brass.opacity(isTargeted ? 0.3 : 0.06))
             .overlay(RoundedRectangle(cornerRadius: 8)
