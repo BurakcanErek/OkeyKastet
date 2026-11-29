@@ -8,7 +8,6 @@
     "development": "tr",
     "supported": [
       "Base",
-      "tr",
     ],
   },
   "files": [

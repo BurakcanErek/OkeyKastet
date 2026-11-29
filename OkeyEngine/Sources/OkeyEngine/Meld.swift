@@ -20,14 +20,18 @@ public struct MeldInterpretation: Hashable, Sendable {
 public enum Meld {
     /// Taşların oyuncunun dizdiği sırayla oluşturabileceği tüm geçerli perler.
     public static func interpretations(of tiles: [Tile], in context: OkeyContext) -> [MeldInterpretation] {
-        let resolved = tiles.map(context.resolve)
+        interpret(tiles.map(context.resolve), okey: context.okey)
+    }
+
+    /// Çözümlenmiş taşlardan (okeyler `.wild`) geçerli per yorumları, en değerlisi önce.
+    static func interpret(_ resolved: [Resolved], okey: Face) -> [MeldInterpretation] {
         var result: [MeldInterpretation] = []
         if let run = run(resolved) { result.append(run) }
         if let descending = run(resolved.reversed()) {
             result.append(MeldInterpretation(kind: .run, faces: descending.faces.reversed(), value: descending.value))
         }
         result.append(contentsOf: groups(resolved))
-        if let pair = pair(resolved, okey: context.okey) { result.append(pair) }
+        if let pair = pair(resolved, okey: okey) { result.append(pair) }
         return Array(Set(result)).sorted { $0.value > $1.value }
     }
 
