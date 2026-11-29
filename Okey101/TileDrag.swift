@@ -19,8 +19,12 @@ final class DragController {
 
     enum Target: Equatable {
         case slot(Int)
-        case discard
+        /// Masadaki (taslak) bir per.
         case meld(Int)
+        /// Masada yeni per açma alanı.
+        case newMeld
+        /// Çift alanı (seri alanları doluyken).
+        case pairs
     }
 
     private(set) var active: Active?
@@ -28,23 +32,23 @@ final class DragController {
 
     // Hedeflerin ekrandaki yerleri (masa koordinatlarında).
     var slotFrames: [Int: CGRect] = [:]
-    var discardFrame: CGRect = .zero
     var meldFrames: [Int: CGRect] = [:]
+    var newMeldFrame: CGRect = .zero
+    var pairsFrame: CGRect = .zero
     // Uçan taş animasyonları için: deste ve rakiplerin yerleri.
     var deckFrame: CGRect = .zero
     var playerFrames: [Int: CGRect] = [:]
-    var playerDiscardFrames: [Int: CGRect] = [:]
 
     func isDragging(tileID: Int) -> Bool {
-        if case let .tile(id)? = active?.item { return id == tileID }
-        return false
+        switch active?.item {
+        case let .tile(id)?, let .tableTile(id)?: id == tileID
+        default: false
+        }
     }
 
     func isDragging(_ item: DragItem) -> Bool {
-        switch (active?.item, item) {
-        case (.pile?, .pile), (.discard?, .discard): true
-        default: false
-        }
+        if case .pile? = active?.item, case .pile = item { return true }
+        return false
     }
 
     func update(_ item: DragItem, tile: Tile?, at location: CGPoint) {
@@ -59,30 +63,31 @@ final class DragController {
     func end(at location: CGPoint, model: GameModel) {
         guard let active else { return }
         let target = target(at: Self.tileCenter(location), for: active.item)
-        // Taş zaten parmakla hedefe götürüldü: hamle animasyonsuz uygulanır (kayma animasyonu
-        // taşı önce eski yerine götürüp yeniden kaydırırdı).
+        // Taş zaten parmakla hedefe götürüldü: hamle animasyonsuz uygulanır.
         self.active = nil
         hovered = nil
-        do {
-            switch (active.item, target) {
-            case let (.tile(id), .slot(slot)?): model.move(tileID: id, to: slot)
-            case let (.tile(id), .discard?): model.discard(tileID: id, dragged: true)
-            case let (.tile(id), .meld(meldID)?): model.add(tileID: id, to: meldID)
-            case let (.pile, .slot(slot)?): model.drawFromPile(into: slot)
-            case let (.discard, .slot(slot)?): model.takeDiscard(into: slot)
-            default: break // geçersiz yere bırakıldı: taş yerine döner
-            }
+        switch (active.item, target) {
+        case let (.tile(id), .slot(slot)?): model.move(tileID: id, to: slot)
+        case let (.tile(id), .meld(meldID)?): model.placeHandTile(id, inMeld: meldID)
+        case let (.tile(id), .newMeld?): model.placeHandTile(id, inMeld: nil)
+        case let (.tile(id), .pairs?): model.placeHandTileInPairs(id, pairID: nil)
+        case let (.tableTile(id), .meld(meldID)?): model.moveTableTile(id, toMeld: meldID)
+        case let (.tableTile(id), .newMeld?): model.moveTableTile(id, toMeld: nil)
+        case let (.tableTile(id), .slot(slot)?): model.returnToRack(id, slot: slot)
+        case let (.pile, .slot(slot)?): model.drawFromPile(into: slot)
+        default: break // geçersiz yere bırakıldı: taş yerine döner
         }
     }
 
     /// Bırakılan noktanın altındaki hedef. Yuvalar için en yakın yuva (taşın tam üstüne
     /// denk getirmek gerekmesin diye biraz pay bırakılır).
     private func target(at point: CGPoint, for item: DragItem) -> Target? {
-        if case .tile = item {
-            if discardFrame.insetBy(dx: -10, dy: -10).contains(point) { return .discard }
+        if item != .pile {
             if let meld = meldFrames.first(where: { $0.value.insetBy(dx: -4, dy: -6).contains(point) }) {
                 return .meld(meld.key)
             }
+            if newMeldFrame.insetBy(dx: -6, dy: -6).contains(point) { return .newMeld }
+            if case .tile = item, pairsFrame.insetBy(dx: -6, dy: -6).contains(point) { return .pairs }
         }
         let nearest = slotFrames.min { distance($0.value, point) < distance($1.value, point) }
         if let nearest, nearest.value.insetBy(dx: -8, dy: -12).contains(point) {
@@ -96,11 +101,11 @@ final class DragController {
     }
 }
 
-/// Sürüklenen şey: ıstakadaki bir taş, ortadaki deste ya da soldakinin attığı taş.
+/// Sürüklenen şey: ıstakadaki bir taş, masadaki bir taş ya da ortadaki deste.
 enum DragItem: Equatable {
     case tile(Int)
+    case tableTile(Int)
     case pile
-    case discard
 }
 
 extension View {

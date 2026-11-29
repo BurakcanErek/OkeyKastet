@@ -33,6 +33,8 @@ struct TileView: View {
             if context.isOkey(tile), case let .number(color, value) = standsFor {
                 Text("=\(value)")
                     .font(.system(size: 9 * max(size, 0.8), weight: .heavy))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 3)
                     .background(Capsule().fill(color.swiftUIColor))
                     .foregroundStyle(.white)

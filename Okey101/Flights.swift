@@ -17,8 +17,6 @@ final class FlightController {
     private(set) var flights: [Flight] = []
     /// Uçuşu süren, hedefinde henüz görünmemesi gereken taşlar.
     private(set) var hiddenTiles: Set<Int> = []
-    /// Son attığı taş henüz yerine varmamış oyuncular.
-    private(set) var hiddenDiscards: Set<Int> = []
 
     private let duration = 0.32
 
@@ -26,41 +24,25 @@ final class FlightController {
         var delay = 0.0
         for event in events {
             switch event {
-            case let .drew(player, fromDiscard, tile, dragged):
+            case let .drew(player, tile, dragged):
                 SoundEngine.shared.play(.draw)
                 if player == GameModel.human {
                     Haptics.tap()
                     guard !dragged, let tile, let slot = model.slots.firstIndex(of: tile.id),
                           let to = frames.slotFrames[slot]?.center else { break }
-                    let from = fromDiscard ? discardPoint(of: (player + 3) % 4, frames) : frames.deckFrame.center
-                    fly(tile, from: from, to: to, size: 0.7, after: delay, hide: .tile(tile.id))
+                    fly(tile, from: frames.deckFrame.center, to: to, size: 0.7, after: delay, hide: .tile(tile.id))
                 } else {
-                    let from = fromDiscard ? discardPoint(of: (player + 3) % 4, frames) : frames.deckFrame.center
-                    fly(fromDiscard ? tile : nil, from: from, to: cardPoint(of: player, frames), size: 0.6, after: delay, hide: nil)
+                    fly(nil, from: frames.deckFrame.center, to: cardPoint(of: player, frames), size: 0.6, after: delay, hide: nil)
                 }
                 delay += duration * 0.9
-
-            case let .discarded(player, tile, fromSlot):
-                let to = player == GameModel.human ? frames.discardFrame.center : discardPoint(of: player, frames)
-                if player == GameModel.human {
-                    if let fromSlot, let from = frames.slotFrames[fromSlot]?.center {
-                        fly(tile, from: from, to: to, size: 0.7, after: delay, hide: .discard(player))
-                    }
-                    Haptics.thud()
-                    playLater(.discard, after: fromSlot == nil ? 0 : duration)
-                } else {
-                    fly(tile, from: cardPoint(of: player, frames), to: to, size: 0.66, after: delay, hide: .discard(player))
-                    playLater(.discard, after: delay + duration)
-                }
-
             case .laid:
                 SoundEngine.shared.play(.lay)
                 Haptics.thud()
-            case .added, .placed:
+            case .passed:
+                Haptics.tap()
+            case .placed:
                 SoundEngine.shared.play(.place)
                 Haptics.tap()
-            case .penalty:
-                Haptics.warning()
             case .myTurn:
                 playLater(.turn, after: delay + duration)
             case let .handEnded(winner):
@@ -76,13 +58,12 @@ final class FlightController {
 
     // MARK: - Uçuşlar
 
-    private enum Hide { case tile(Int), discard(Int) }
+    private enum Hide { case tile(Int) }
 
     private func fly(_ tile: Tile?, from: CGPoint, to: CGPoint, size: CGFloat, after delay: Double, hide: Hide?) {
         guard from != .zero, to != .zero else { return }
         switch hide {
         case let .tile(id)?: hiddenTiles.insert(id)
-        case let .discard(player)?: hiddenDiscards.insert(player)
         case nil: break
         }
         let flight = Flight(tile: tile, from: from, to: to, size: size)
@@ -98,7 +79,6 @@ final class FlightController {
             flights.removeAll { $0.id == flight.id }
             switch hide {
             case let .tile(id)?: hiddenTiles.remove(id)
-            case let .discard(player)?: hiddenDiscards.remove(player)
             case nil: break
             }
         }
@@ -116,13 +96,6 @@ final class FlightController {
         frames.playerFrames[player]?.center ?? .zero
     }
 
-    /// Oyuncunun attığı taşların durduğu yer; henüz taş atmadıysa kartının alt kısmı.
-    private func discardPoint(of player: Int, _ frames: DragController) -> CGPoint {
-        if player == GameModel.human { return frames.discardFrame.center }
-        if let frame = frames.playerDiscardFrames[player] { return frame.center }
-        guard let card = frames.playerFrames[player] else { return .zero }
-        return CGPoint(x: card.midX, y: card.maxY - 24)
-    }
 }
 
 /// Uçan taşların çizildiği en üst katman.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Oyun masası: üç bot rakip, ortada perler ve deste, altta oyuncunun ıstakası.
+/// Kastet masası: üç bot rakip, ortada ortak perler ve deste, altta oyuncunun ıstakası.
 /// Oyun sırası saat yönünün tersine: sen (alt) → sağdaki → karşıdaki → soldaki.
 struct TableView: View {
     /// Ana menüye dön.
@@ -15,23 +15,21 @@ struct TableView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let rackScale = min(1, (geo.size.width - 260) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
+            let rackScale = min(1, (geo.size.width - 250) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
             FeltTable {
                 VStack(spacing: 6) {
                     header
                     HStack(alignment: .top, spacing: 8) {
-                        PlayerCard(model: model, drag: drag, flights: flights, player: 3, showsTakeHint: true)
+                        PlayerCard(model: model, drag: drag, player: 3)
                         deckColumn
                         tableArea
-                        PlayerCard(model: model, drag: drag, flights: flights, player: 1)
+                        PlayerCard(model: model, drag: drag, player: 1)
                     }
                     .frame(maxHeight: .infinity)
                     HStack(alignment: .center, spacing: 8) {
-                        rackInfo
+                        leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
-                        actions
-                        // Atma alanı en sağda: taş sağdaki oyuncuya (Ayşe) atılır.
-                        DiscardZone(model: model, drag: drag, flights: flights)
+                        rightActions
                     }
                 }
                 .padding(.horizontal, 12)
@@ -47,10 +45,10 @@ struct TableView: View {
             }
             .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
+            .foregroundStyle(Theme.cream)
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
             }
-            .foregroundStyle(Theme.cream)
             .confirmationDialog("Oyundan çıkılsın mı?", isPresented: $confirmsExit, titleVisibility: .visible) {
                 Button("Ana menüye dön", role: .destructive, action: exit)
                 Button("Yeni oyun başlat", action: restart)
@@ -87,7 +85,7 @@ struct TableView: View {
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
             Spacer()
-            TopPlayerPill(model: model, drag: drag, flights: flights, player: 2)
+            TopPlayerPill(model: model, drag: drag, player: 2)
             Spacer()
             HStack(spacing: 4) {
                 Text("Toplam").foregroundStyle(Theme.muted)
@@ -136,42 +134,114 @@ struct TableView: View {
         .padding(.top, 2)
     }
 
-    // MARK: - Masa
+    // MARK: - Masa (ortak perler)
 
     private var tableArea: some View {
-        ScrollView {
-            FlowLayout(spacing: 10) {
-                ForEach(model.game.table) { meld in
-                    HStack(spacing: 2) {
-                        ForEach(Array(meld.tiles.enumerated()), id: \.element.id) { index, tile in
-                            TileView(tile: tile, context: model.game.context, size: 0.64,
-                                     standsFor: meld.faces[index])
+        GeometryReader { geo in
+            let showsPairs = !model.game.pairs.isEmpty || !model.draftPairs.isEmpty || model.pairsAllowed
+            let tileSize = meldTileSize(in: geo.size, showsPairs: showsPairs)
+            let spacing = 10 * tileSize / Self.maxMeldTileSize
+            // Masa dolunca taşlar küçülür; yine sığmazsa kaydırılır.
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
+                    FlowLayout(spacing: spacing) {
+                        ForEach(model.draft) { meld in
+                            DraftMeldView(model: model, drag: drag, meld: meld, tileSize: tileSize)
+                                .transition(.scale(scale: 0.5).combined(with: .opacity))
+                        }
+                        if model.isMyTurn && model.draft.count < KastetGame.seriesAreas {
+                            NewMeldZone(drag: drag, isTargeted: drag.hovered == .newMeld)
                         }
                     }
-                    .padding(4)
-                    .background {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(drag.hovered == .meld(meld.id) ? Theme.brass.opacity(0.25) : .clear)
+                    if showsPairs {
+                        pairsRow
                     }
-                    .overlay {
-                        if drag.hovered == .meld(meld.id) {
-                            RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.brass, lineWidth: 2)
-                        }
-                    }
-                    .onTapGesture { model.add(tileID: nil, to: meld.id) }
-                    .reportFrame { drag.meldFrames[meld.id] = $0 }
-                    .onDisappear { drag.meldFrames[meld.id] = nil }
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
+                .padding(10)
+                .padding(.top, 12) // sağ üstteki "Seri alanı" yazısına yer
+                .padding(.bottom, 30)
             }
-            .padding(10)
+            .animation(.snappy, value: tileSize)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(Theme.brass.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
         }
+        .overlay(alignment: .topTrailing) {
+            Text("Seri alanı \(model.draft.count)/\(KastetGame.seriesAreas)")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Theme.muted)
+                .padding(6)
+        }
         .overlay(alignment: .bottom) { statusPill.padding(.bottom, 6) }
+    }
+
+    static let maxMeldTileSize: CGFloat = 0.64
+    static let minMeldTileSize: CGFloat = 0.4
+
+    /// Masadaki perlerin alana sığdığı en büyük taş ölçeği (FlowLayout'un dizişini tahmin eder).
+    private func meldTileSize(in area: CGSize, showsPairs: Bool) -> CGFloat {
+        let width = area.width - 20
+        var height = area.height - 20 - 12 - 30
+        if showsPairs {
+            // Çift alanı: başlık + çift sıraları (çift 2 × 0.6 ölçekli taş).
+            let pairCount = model.game.pairs.count + model.draftPairs.count + 1
+            let pairWidth = 2 * 34 * 0.6 + 2 + 6 + 8
+            let perRow = max(1, Int(width / pairWidth))
+            let rows = (pairCount + perRow - 1) / perRow
+            height -= 16 + CGFloat(rows) * (48 * 0.6 + 6 + 8) + 10
+        }
+        let counts = model.draft.map(\.tiles.count)
+        let showsNewZone = model.isMyTurn && model.draft.count < KastetGame.seriesAreas
+        var size = Self.maxMeldTileSize
+        while size > Self.minMeldTileSize {
+            let spacing = 10 * size / Self.maxMeldTileSize
+            var items = counts.map { CGSize(width: CGFloat($0) * (34 * size + 2) - 2 + 8, height: 48 * size + 8) }
+            if showsNewZone { items.append(CGSize(width: 70, height: 40)) }
+            var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+            for item in items {
+                if x > 0 && x + item.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+                x += item.width + spacing
+                rowHeight = max(rowHeight, item.height)
+            }
+            if y + rowHeight <= height { return size }
+            size -= 0.02
+        }
+        return Self.minMeldTileSize
+    }
+
+    private var pairsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ÇİFT ALANI")
+                .font(.system(size: 8, weight: .bold)).tracking(1)
+                .foregroundStyle(Theme.muted)
+            FlowLayout(spacing: 8) {
+                ForEach(model.game.pairs) { pair in
+                    HStack(spacing: 2) {
+                        ForEach(Array(pair.tiles.enumerated()), id: \.element.id) { index, tile in
+                            TileView(tile: tile, context: model.game.context, size: 0.6, standsFor: pair.faces[index])
+                        }
+                    }
+                }
+                ForEach(model.draftPairs) { pair in
+                    HStack(spacing: 2) {
+                        ForEach(pair.tiles) { TileView(tile: $0, context: model.game.context, size: 0.6) }
+                    }
+                    .padding(3)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.brass, lineWidth: 1.5))
+                }
+                if model.isMyTurn && model.pairsAllowed {
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Theme.brass.opacity(drag.hovered == .pairs ? 1 : 0.5),
+                                      style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .frame(width: 46, height: 34)
+                        .overlay(Text("+ Çift").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.brass))
+                        .reportFrame { drag.pairsFrame = $0 }
+                        .onDisappear { drag.pairsFrame = .zero }
+                }
+            }
+        }
     }
 
     private var statusPill: some View {
@@ -198,146 +268,148 @@ struct TableView: View {
     private var statusText: String {
         if model.game.isOver { return "El bitti" }
         guard model.isMyTurn else { return "\(model.names[model.game.current]) oynuyor…" }
-        let left = model.names[(GameModel.human + 3) % 4]
-        if model.game.phase == .draw { return "Sıra sende — ortadan çek ya da \(left)'in taşını al" }
-        if model.game.mustUse != nil { return "Aldığın taşı bir perde kullan, sonra bir taş at" }
-        return "Per indir ya da işle, sonra bir taşı atma alanına sürükle"
+        if model.draftChanged {
+            return model.draftIsValid ? "Hazırsan \"Tamam\"a bas" : "Kırmızı perleri düzelt ya da \"Geri al\""
+        }
+        if model.canDraw { return "Sıra sende — per aç, masaya işle ya da ortadan çek" }
+        if model.canPass { return "Açacak taşın yok — pas geç" }
+        return "Açabileceğin taş var — taşları masaya sürükle"
     }
 
     // MARK: - Istakanın iki yanı
 
-    /// Istakanın solu: açılış sayacı (yerden alınan taş kullanılamazsa "Geri bırak").
-    private var rackInfo: some View {
-        VStack(spacing: 6) {
-            if model.game.mustUse != nil && model.canPlay {
-                Button("Geri bırak") { model.returnTakenDiscard() }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 26))
-            } else if model.me.opened == nil {
-                VStack(spacing: 0) {
-                    Text("\(model.rackSetPoints)")
-                        .font(Theme.display(19))
-                        .foregroundStyle(model.rackSetPoints >= Opening.requiredPoints ? Theme.brassLight : Theme.cream)
-                        .monospacedDigit()
-                    Text(model.rackSetPoints >= Opening.requiredPoints ? "açabilirsin" : "puan")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(model.rackSetPoints >= Opening.requiredPoints ? Theme.brass : Theme.muted)
-                    Text("\(model.rackPairCount) çift")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(model.rackPairCount >= Opening.requiredPairs ? Theme.brassLight : Theme.muted)
-                }
-                .multilineTextAlignment(.center)
-            } else {
-                Text(model.me.opened == .pairs ? "Çiftle\naçtın" : "Açtın")
-                    .font(Theme.display(13))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.brass)
+    /// Istakanın solu: dizme düğmeleri ve el bilgisi.
+    private var leftActions: some View {
+        VStack(spacing: 7) {
+            Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
+                .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
+            Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
+                .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
+            VStack(spacing: 0) {
+                Text("\(model.rackTiles.count)")
+                    .font(Theme.display(17))
+                    .foregroundStyle(model.rackTiles.count >= KastetGame.maxHand ? Color(hex: 0xF08A7E) : Theme.cream)
+                    .monospacedDigit()
+                Text("taş").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .frame(width: 60)
+        .frame(width: 74)
     }
 
-    /// Istakanın sağı: üç sabit düğme (düzen kaymasın diye sayı değişmez).
-    private var actions: some View {
-        VStack(spacing: 8) {
-            Button(model.me.opened == nil ? "Aç" : "İndir") { withAnimation(.snappy) { model.layMelds() } }
-                .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
-                .disabled(!model.canPlay)
-            Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
-                .buttonStyle(KahvehaneButtonStyle(kind: .wood))
-            Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
-                .buttonStyle(KahvehaneButtonStyle(kind: .wood))
+    /// Istakanın sağı: tur düğmeleri.
+    private var rightActions: some View {
+        VStack(spacing: 7) {
+            if model.draftChanged {
+                Button("Tamam") { withAnimation(.snappy) { model.commit() } }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                    .disabled(!model.canCommit || !model.draftIsValid)
+            } else if model.canPass {
+                Button("Pas") { model.pass() }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+            } else {
+                Button("Çek") { model.drawFromPile() }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                    .disabled(!model.canDraw)
+            }
+            Button("İndir") { withAnimation(.snappy) { model.layRackGroups() } }
+                .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
+                .disabled(!model.isMyTurn)
+            Button("Geri al") { withAnimation(.snappy) { model.undoDraft() } }
+                .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
+                .disabled(!model.draftChanged)
         }
         .frame(width: 100)
     }
 }
 
-// MARK: - Atma alanı
+// MARK: - Masadaki per
 
-/// Taş buraya sürüklenince atılır. Seçili bir taş varken dokunmak da atar.
-/// Son attığın taş burada görünür (sağdaki oyuncu onu alabilir).
-private struct DiscardZone: View {
+/// Taslaktaki bir per: taşları sürüklenebilir, üzerine taş bırakılabilir.
+/// Geçersizse kırmızı çerçeveli; bu turda elden konan taşlar pirinç çerçeveli.
+private struct DraftMeldView: View {
     let model: GameModel
     let drag: DragController
-    let flights: FlightController
-    private var isTargeted: Bool { drag.hovered == .discard }
+    let meld: GameModel.DraftMeld
+    var tileSize: CGFloat = 0.64
 
     var body: some View {
-        let active = model.canPlay
-        ZStack {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Theme.brass.opacity(active ? (isTargeted ? 0.4 : 0.12) : 0))
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(active ? Theme.brass : Theme.brass.opacity(0.3),
-                              style: StrokeStyle(lineWidth: active ? 2 : 1, dash: [5, 3]))
-            if let last = model.me.discards.last, !active {
-                TileView(tile: last, context: model.game.context, size: 0.62)
-                    .opacity(flights.hiddenDiscards.contains(GameModel.human) ? 0 : 1)
-            } else {
-                Text(active ? "At" : "")
-                    .font(Theme.display(15))
-                    .foregroundStyle(Theme.brass)
+        let arranged = model.arranged(meld)
+        let tiles = arranged?.tiles ?? meld.tiles
+        let hovered = drag.hovered == .meld(meld.id)
+        HStack(spacing: 2) {
+            ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
+                TileView(tile: tile, context: model.game.context, size: tileSize,
+                         standsFor: arranged?.interpretation.faces[index])
+                    .overlay {
+                        if model.isPlacedThisTurn(tile.id) {
+                            RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.brassLight, lineWidth: 1.5)
+                        }
+                    }
+                    .opacity(drag.isDragging(tileID: tile.id) ? 0.25 : 1)
+                    .tileDrag(.tableTile(tile.id), tile: tile, enabled: model.isMyTurn, drag: drag, model: model)
             }
         }
-        .frame(width: 52, height: 60)
-        .scaleEffect(isTargeted ? 1.1 : 1)
-        .animation(.snappy(duration: 0.15), value: isTargeted)
-        .contentShape(Rectangle())
-        .onTapGesture { if active { model.discard(tileID: nil) } }
-        .reportFrame { drag.discardFrame = $0 }
-        .accessibilityLabel(active ? "Atma alanı" : "Son attığın taş")
+        .padding(4)
+        .background {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(hovered ? Theme.brass.opacity(0.25) : .black.opacity(0.08))
+        }
+        .overlay {
+            if arranged == nil {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0xF08A7E), lineWidth: 2)
+            } else if hovered {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.brass, lineWidth: 2)
+            }
+        }
+        .reportFrame { drag.meldFrames[meld.id] = $0 }
+        .onDisappear { drag.meldFrames[meld.id] = nil }
+    }
+}
+
+/// Yeni per açma alanı: üzerine taş bırakılınca yeni bir per başlar.
+private struct NewMeldZone: View {
+    let drag: DragController
+    let isTargeted: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(Theme.brass.opacity(isTargeted ? 0.3 : 0.06))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Theme.brass.opacity(isTargeted ? 1 : 0.55), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+            .overlay(
+                VStack(spacing: 1) {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                    Text("Yeni per").font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(Theme.brass)
+            )
+            .frame(width: 70, height: 40)
+            .reportFrame { drag.newMeldFrame = $0 }
+            .onDisappear { drag.newMeldFrame = .zero }
+            .accessibilityLabel("Yeni per alanı")
     }
 }
 
 // MARK: - Oyuncular
 
-/// Yandaki rakip kartı: avatar, isim, taş sayısı ve son attığı taş.
+/// Yandaki rakip kartı: avatar, isim ve taş sayısı.
 private struct PlayerCard: View {
     let model: GameModel
     let drag: DragController
-    let flights: FlightController
     let player: Int
-    var showsTakeHint = false
 
     var body: some View {
-        let state = model.game.players[player]
+        let count = model.game.players[player].hand.count
         let isTurn = model.game.current == player && !model.game.isOver
         VStack(spacing: 5) {
             Avatar(name: model.names[player], active: isTurn)
             Text(model.names[player])
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
-            Text("\(state.hand.count) taş" + (state.opened == .pairs ? " · çift" : state.opened == .sets ? " · açtı" : ""))
+            Text("\(count) taş")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.muted)
-            if state.penalties > 0 {
-                Text("Ceza \(state.penalties)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(hex: 0xF08A7E))
-            }
-            if let last = state.discards.last {
-                let canTake = showsTakeHint && model.canDraw
-                let tile = TileView(tile: last, context: model.game.context, size: 0.66)
-                    .opacity(flights.hiddenDiscards.contains(player) ? 0 : 1)
-                    .reportFrame { drag.playerDiscardFrames[player] = $0 }
-                    .overlay {
-                        if canTake {
-                            RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.brass, lineWidth: 2).padding(-4)
-                        }
-                    }
-                    .accessibilityLabel(canTake ? "Yerdeki taşı al" : "Son atılan taş")
-                if showsTakeHint {
-                    // Soldakinin taşı: dokununca ya da ıstakaya sürükleyince alınır.
-                    tile
-                        .opacity(drag.isDragging(.discard) ? 0.4 : 1)
-                        .onTapGesture { if canTake { model.takeDiscard() } }
-                        .tileDrag(.discard, tile: last, enabled: canTake, drag: drag, model: model)
-                    if canTake {
-                        Text("Al").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.brass)
-                    }
-                } else {
-                    tile
-                }
-            }
+                .foregroundStyle(count <= 3 ? Theme.brassLight : Theme.muted)
+                .contentTransition(.numericText())
         }
         .padding(.vertical, 8)
         .frame(width: 74)
@@ -351,23 +423,17 @@ private struct PlayerCard: View {
 private struct TopPlayerPill: View {
     let model: GameModel
     let drag: DragController
-    let flights: FlightController
     let player: Int
 
     var body: some View {
-        let state = model.game.players[player]
+        let count = model.game.players[player].hand.count
         let isTurn = model.game.current == player && !model.game.isOver
         HStack(spacing: 8) {
             Avatar(name: model.names[player], size: 26, active: isTurn)
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
-            Text("\(state.hand.count) taş" + (state.opened != nil ? " · açtı" : ""))
+            Text("\(count) taş")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.muted)
-            if let last = state.discards.last {
-                TileView(tile: last, context: model.game.context, size: 0.48)
-                    .opacity(flights.hiddenDiscards.contains(player) ? 0 : 1)
-                    .reportFrame { drag.playerDiscardFrames[player] = $0 }
-            }
+                .foregroundStyle(count <= 3 ? Theme.brassLight : Theme.muted)
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
@@ -380,7 +446,7 @@ private struct TopPlayerPill: View {
 
 private struct ScoreOverlay: View {
     let model: GameModel
-    let outcome: DealOutcome
+    let outcome: KastetOutcome
     let onExit: () -> Void
     let onRestart: () -> Void
 
@@ -455,7 +521,7 @@ private struct ScoreOverlay: View {
     private var handResult: String {
         switch outcome {
         case let .finished(winner, _): return winner == GameModel.human ? "Bitirdin!" : "\(model.names[winner]) bitirdi"
-        case .abandoned: return "Taşlar bitti — el puansız"
+        case .abandoned: return "El kapandı — kimse bitiremedi"
         }
     }
 }

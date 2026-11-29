@@ -2,7 +2,7 @@
 public struct Deal: Sendable, Codable {
     public let context: OkeyContext
     public let indicatorTile: Tile
-    /// Oyuncu sırasına göre eller (0...3). `starter` 22, diğerleri 21 taş alır.
+    /// Oyuncu sırasına göre eller (0...3). Kastet'te herkes 14 taş alır.
     public let hands: [[Tile]]
     /// Ortadaki kapalı taşlar; sondaki eleman ilk çekilecek taştır.
     public let pile: [Tile]
@@ -10,6 +10,7 @@ public struct Deal: Sendable, Codable {
     public var starter: Int { (dealer + 1) % 4 }
 
     public static let playerCount = 4
+    public static let handSize = 14
 
     public static func make<G: RandomNumberGenerator>(dealer: Int, using rng: inout G) -> Deal {
         var tiles = Tile.fullSet.shuffled(using: &rng)
@@ -21,7 +22,7 @@ public struct Deal: Sendable, Codable {
         var hands: [[Tile]] = Array(repeating: [], count: playerCount)
         for offset in 0..<playerCount {
             let player = (starter + offset) % playerCount
-            let count = player == starter ? 22 : 21
+            let count = handSize
             hands[player] = Array(tiles.prefix(count))
             tiles.removeFirst(count)
         }

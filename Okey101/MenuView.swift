@@ -31,10 +31,15 @@ struct MenuView: View {
             HStack(spacing: 44) {
                 VStack(alignment: .leading, spacing: 12) {
                     logoRack
-                    (Text("Okey ") + Text("101").foregroundStyle(Theme.brass))
-                        .font(Theme.display(54, weight: .black))
-                        .foregroundStyle(Theme.cream)
-                    Text("Kahvenin yanında, sakin bir el.")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("OKEY 101")
+                            .font(.system(size: 14, weight: .heavy)).tracking(4)
+                            .foregroundStyle(Theme.brass)
+                        Text("Kastet")
+                            .font(Theme.display(58, weight: .black))
+                            .foregroundStyle(Theme.cream)
+                    }
+                    Text("Taş atmak yok; masa herkesin.")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Theme.muted)
                 }

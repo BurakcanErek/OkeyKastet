@@ -1,22 +1,40 @@
 import SwiftUI
 
-/// Tek oyunculu masa: oyuncu (0) üç bota karşı. Motoru sarar, ıstaka düzenini ve bot zamanlamasını tutar.
+/// Kastet masası: oyuncu (0) üç bota karşı.
+/// Oyuncu kendi turunda masayı bir **taslak** üzerinde düzenler (elden taş koyar, perleri böler,
+/// birleştirir); "Tamam" ile taslak motora gönderilir ve doğrulanır. "Geri al" taslağı sıfırlar.
 @MainActor @Observable
 final class GameModel {
     static let human = 0
     static let slotsPerRow = 15
     static let rowCount = 2
 
-    private(set) var game: Game
+    /// Taslaktaki bir per. Kimliği taslak boyunca sabittir (sürükleme hedefi olarak kullanılır).
+    struct DraftMeld: Identifiable, Equatable {
+        let id: Int
+        var tiles: [Tile]
+    }
+
+    private(set) var game: KastetGame
     /// Istaka yuvaları (2 sıra × 15). Değer taş kimliği; boş yuva nil.
     var slots: [Int?]
-    /// Seçili taş (atmak ya da masaya işlemek için).
+    /// Seçili taş (ıstakada ya da masada).
     var selected: Int?
     /// Kullanıcıya gösterilen son uyarı.
     var message: String?
     /// Önceki ellerin toplam puanları.
     private(set) var totals = [0, 0, 0, 0]
     private(set) var handNumber = 1
+
+    /// Masanın taslağı (sıra sendeyken düzenlenir; değilse masanın kendisi).
+    private(set) var draft: [DraftMeld] = []
+    /// Bu turda çift alanına eklenecek çiftler.
+    private(set) var draftPairs: [DraftMeld] = []
+    /// Bu turda elden masaya konan taşlar ve ıstakadaki eski yerleri.
+    private(set) var placedFromHand: [Int: Int?] = [:]
+    private var movedTableTiles = false
+    private var nextDraftID = 0
+
     private var botTask: Task<Void, Never>?
     private var dealer: Int
     /// Dağıtım üreteci. Geliştirme sürümünde `-seed 42` başlatma ayarıyla sabitlenebilir.
@@ -29,98 +47,16 @@ final class GameModel {
     private(set) var events: [TableEvent] = []
     private(set) var eventSerial = 0
 
-    private func emit(_ newEvents: [TableEvent]) {
-        guard !newEvents.isEmpty else { return }
-        events = newEvents
-        eventSerial += 1
-    }
-
     init(options: GameOptions = .current()) {
         self.options = options
         names = [options.displayName, "Ayşe", "Elif", "Mert"]
         var rng = SeededGenerator(seed: Self.launchSeed ?? UInt64.random(in: 0...UInt64.max))
         let firstDealer = Int.random(in: 0..<4, using: &rng)
         dealer = firstDealer
-        game = Game(deal: Deal.make(dealer: firstDealer, using: &rng), rules: options.rules)
+        game = KastetGame(deal: Deal.make(dealer: firstDealer, using: &rng))
         self.rng = rng
         slots = Array(repeating: nil, count: Self.slotsPerRow * Self.rowCount)
         startHand()
-    }
-
-    private func startHand() {
-        syncSlots()
-        if options.autoArrange {
-            arrangeBySets()
-        } else {
-            // Otomatik dizme kapalıysa taşlar ıstakaya geldiği sırayla soldan dizilir.
-            layout(groups: [], rest: me.hand)
-        }
-        runBots()
-    }
-
-    /// Masadan çıkarken bot turlarını durdurur.
-    func stop() {
-        botTask?.cancel()
-    }
-
-    // MARK: - Oyun sonu
-
-    /// Bu el oyunun son eli mi?
-    var isLastHand: Bool { handNumber >= options.handCount }
-
-    /// Oyun bitti mi (son el oynandı)?
-    var isGameOver: Bool { isLastHand && outcome != nil }
-
-    /// Bu el dahil toplam puanlar.
-    var runningTotals: [Int] {
-        guard let outcome else { return totals }
-        return zip(totals, outcome.scores).map(+)
-    }
-
-    /// Toplamı en düşük olan(lar).
-    var leaders: [Int] {
-        let totals = runningTotals
-        let best = totals.min() ?? 0
-        return totals.indices.filter { totals[$0] == best }
-    }
-
-    // MARK: - Durum
-
-    var me: PlayerState { game.players[Self.human] }
-    var isMyTurn: Bool { game.current == Self.human && !game.isOver }
-    var canDraw: Bool { isMyTurn && game.phase == .draw }
-    var canPlay: Bool { isMyTurn && game.phase == .play }
-    var outcome: DealOutcome? { if case let .over(o) = game.phase { o } else { nil } }
-
-    func tile(_ id: Int) -> Tile? { me.hand.first { $0.id == id } }
-
-    /// Istakada boşlukla ayrılmış taş grupları (yan yana dizilmiş taşlar bir per adayı).
-    var rackGroups: [[Tile]] {
-        var groups: [[Tile]] = []
-        for row in 0..<Self.rowCount {
-            var current: [Tile] = []
-            for col in 0..<Self.slotsPerRow {
-                if let id = slots[row * Self.slotsPerRow + col], let tile = tile(id) {
-                    current.append(tile)
-                } else {
-                    if !current.isEmpty { groups.append(current) }
-                    current = []
-                }
-            }
-            if !current.isEmpty { groups.append(current) }
-        }
-        return groups
-    }
-
-    /// Açılış için ıstakadaki geçerli seri/grupların toplamı (ekranda gösterilir).
-    var rackSetPoints: Int {
-        rackGroups.filter { $0.count >= 3 }
-            .compactMap { Meld.interpretations(of: $0, in: game.context).first { $0.kind != .pair }?.value }
-            .reduce(0, +)
-    }
-
-    var rackPairCount: Int {
-        rackGroups.filter { $0.count == 2 && Meld.interpretations(of: $0, in: game.context).contains { $0.kind == .pair } }.count
     }
 
     private static var launchSeed: UInt64? {
@@ -132,123 +68,286 @@ final class GameModel {
         #endif
     }
 
-    // MARK: - Oyuncu hamleleri
+    // MARK: - Durum
+
+    var me: KastetPlayer { game.players[Self.human] }
+    var isMyTurn: Bool { game.current == Self.human && !game.isOver }
+    var outcome: KastetOutcome? { game.outcome }
+
+    /// Istakadaki taşlar (masaya konanlar hariç).
+    var rackTiles: [Tile] { me.hand.filter { placedFromHand[$0.id] == nil } }
+    func tile(_ id: Int) -> Tile? { me.hand.first { $0.id == id } }
+
+    /// Taslak başlangıca göre değişti mi?
+    var draftChanged: Bool { !placedFromHand.isEmpty || movedTableTiles }
+
+    /// Taslaktaki per geçerli mi (dizilmiş hali ve yorumu)?
+    func arranged(_ meld: DraftMeld) -> (tiles: [Tile], interpretation: MeldInterpretation)? {
+        Meld.arrange(meld.tiles, in: game.context)
+    }
+
+    var draftIsValid: Bool {
+        draft.count <= KastetGame.seriesAreas && draft.allSatisfy { arranged($0) != nil }
+            && draftPairs.allSatisfy { Meld.arrange($0.tiles, in: game.context, allowPair: true) != nil }
+    }
+
+    /// Bu turda yeni çift açılabilir mi (seri alanlarının hepsi dolu mu)?
+    var pairsAllowed: Bool { draft.count >= KastetGame.seriesAreas }
+
+    var canDraw: Bool { isMyTurn && !draftChanged && game.canDraw }
+    var canPass: Bool { isMyTurn && !draftChanged && game.canPass }
+    var canCommit: Bool { isMyTurn && !placedFromHand.isEmpty }
+
+    /// Istakada boşlukla ayrılmış taş grupları (yan yana dizilmiş taşlar bir per adayı).
+    var rackGroups: [[Tile]] {
+        var groups: [[Tile]] = []
+        for row in 0..<Self.rowCount {
+            var current: [Tile] = []
+            for col in 0..<Self.slotsPerRow {
+                if let id = slots[row * Self.slotsPerRow + col], let tile = tile(id), placedFromHand[id] == nil {
+                    current.append(tile)
+                } else {
+                    if !current.isEmpty { groups.append(current) }
+                    current = []
+                }
+            }
+            if !current.isEmpty { groups.append(current) }
+        }
+        return groups
+    }
+
+    // MARK: - Tur hamleleri
 
     /// Ortadan çeker; `slot` verilirse çekilen taş o yuvaya konur (sürükleyerek çekme).
     func drawFromPile(into slot: Int? = nil) {
-        let before = Set(me.hand.map(\.id))
-        guard perform({ try $0.drawFromPile() }) else { return }
-        placeNewTile(notIn: before, at: slot)
-        let new = me.hand.first { !before.contains($0.id) }
-        var events: [TableEvent] = [.drew(player: Self.human, fromDiscard: false, tile: new, dragged: slot != nil)]
-        if let outcome { events.append(.handEnded(winner: outcome.winner)) }
-        emit(events)
-    }
-
-    /// Soldakinin attığı taşı alır; `slot` verilirse o yuvaya konur.
-    func takeDiscard(into slot: Int? = nil) {
-        let before = Set(me.hand.map(\.id))
-        guard perform({ try $0.takeDiscard() }) else { return }
-        placeNewTile(notIn: before, at: slot)
-        if let id = game.mustUse?.id { selected = id }
-        emit([.drew(player: Self.human, fromDiscard: true, tile: game.mustUse, dragged: slot != nil)])
-    }
-
-    private func placeNewTile(notIn before: Set<Int>, at slot: Int?) {
-        guard let slot, let new = me.hand.first(where: { !before.contains($0.id) }) else { return }
-        move(tileID: new.id, to: slot)
-    }
-
-    func returnTakenDiscard() {
-        if perform({ try $0.returnTakenDiscard() }) { emit([.placed]) }
-    }
-
-    /// Istakadaki geçerli perlerle el açar ya da (açtıysa) yeni per indirir.
-    func layMelds() {
-        let context = game.context
-        let groups = rackGroups
-        let sets = groups.filter { $0.count >= 3 && Meld.interpretations(of: $0, in: context).contains { $0.kind != .pair } }
-        let pairs = groups.filter { $0.count == 2 && Meld.interpretations(of: $0, in: context).contains { $0.kind == .pair } }
-
-        switch me.opened {
-        case nil:
-            let setResult = Opening.evaluate(sets, in: context)
-            if !sets.isEmpty, setResult.isValid || pairs.count < Opening.requiredPairs {
-                if perform({ try $0.open(sets) }) { emit([.laid(player: Self.human)]) }
-            } else if pairs.count >= Opening.requiredPairs {
-                if perform({ try $0.open(pairs) }) { emit([.laid(player: Self.human)]) }
-            } else {
-                message = "Açmak için yan yana dizilmiş perler en az 101 puan ya da 5 çift olmalı (şu an \(rackSetPoints) puan, \(rackPairCount) çift)."
-                emit([.error])
-            }
-        case .sets:
-            guard !sets.isEmpty else { message = "İndirilecek geçerli seri/grup yok."; emit([.error]); return }
-            var laid = false
-            for meld in sets where perform({ try $0.lay(meld) }) { laid = true }
-            if laid { emit([.laid(player: Self.human)]) }
-        case .pairs:
-            guard !pairs.isEmpty else { message = "İndirilecek çift yok."; emit([.error]); return }
-            var laid = false
-            for meld in pairs where perform({ try $0.lay(meld) }) { laid = true }
-            if laid { emit([.laid(player: Self.human)]) }
-        }
-    }
-
-    /// Taşı masadaki pere işler (sürükleyip perin üstüne bırakınca ya da seçip pere dokununca).
-    func add(tileID: Int?, to meldID: Int) {
-        guard let id = tileID ?? selected, let tile = tile(id) else {
-            message = "İşlemek için bir taşı perin üstüne sürükle ya da seçip pere dokun."
-            return
-        }
-        if perform({ try $0.add(tile, to: meldID) }) { emit([.added]) }
-        selected = nil
-    }
-
-    /// Taşı atar (sürükleyip atma alanına bırakınca ya da seçip atma alanına dokununca).
-    func discard(tileID: Int?, dragged: Bool = false) {
-        guard let id = tileID ?? selected, let tile = tile(id) else {
-            message = "Atmak için bir taşı buraya sürükle."
+        guard isMyTurn else { return }
+        guard !draftChanged else {
+            message = "Masada değişiklik yaptın: önce \"Tamam\" de ya da \"Geri al\"."
             emit([.error])
             return
         }
-        let fromSlot = slots.firstIndex(of: id)
-        let penaltyBefore = me.penalties
-        guard perform({ try $0.discard(tile) }) else { return }
-        selected = nil
-        var events: [TableEvent] = [.discarded(player: Self.human, tile: tile, fromSlot: dragged ? nil : fromSlot)]
-        if me.penalties > penaltyBefore { events.append(.penalty(player: Self.human)) }
+        let before = Set(me.hand.map(\.id))
+        do {
+            try game.draw()
+        } catch {
+            fail(error)
+            return
+        }
+        message = nil
+        syncSlots()
+        let new = me.hand.first { !before.contains($0.id) }
+        if let slot, let new { swapIntoSlot(new.id, slot) }
+        var events: [TableEvent] = new.map { [.drew(player: Self.human, tile: $0, dragged: slot != nil)] }
+            ?? [.passed(player: Self.human)]
         if let outcome { events.append(.handEnded(winner: outcome.winner)) }
         emit(events)
+        resetDraft()
         runBots()
     }
 
-    func toggleSelection(_ id: Int) {
-        selected = selected == id ? nil : id
+    func pass() {
+        guard isMyTurn else { return }
+        do {
+            try game.pass()
+        } catch {
+            fail(error)
+            return
+        }
+        message = nil
+        var events: [TableEvent] = [.passed(player: Self.human)]
+        if let outcome { events.append(.handEnded(winner: outcome.winner)) }
+        emit(events)
+        resetDraft()
+        runBots()
     }
 
-    // MARK: - Istaka düzeni
+    /// Taslağı masaya işler ve turu bitirir.
+    func commit() {
+        guard canCommit else { return }
+        do {
+            try game.play(table: draft.map(\.tiles), newPairs: draftPairs.map(\.tiles))
+        } catch {
+            fail(error)
+            return
+        }
+        message = nil
+        placedFromHand = [:]
+        syncSlots()
+        var events: [TableEvent] = [.laid(player: Self.human)]
+        if let outcome { events.append(.handEnded(winner: outcome.winner)) }
+        emit(events)
+        resetDraft()
+        runBots()
+    }
 
-    /// Taşı başka bir yuvaya taşır; yuva doluysa yer değiştirirler.
+    /// Turdaki masa değişikliklerini geri alır; elden konan taşlar ıstakadaki yerlerine döner.
+    func undoDraft() {
+        guard draftChanged else { return }
+        let returning = placedFromHand
+        resetDraft()
+        for (id, slot) in returning {
+            if let slot, slots[slot] == nil { slots[slot] = id }
+        }
+        syncSlots()
+        message = nil
+        emit([.placed])
+    }
+
+    /// Istakadaki yan yana dizilmiş geçerli perleri taslağa yeni per olarak koyar.
+    func layRackGroups() {
+        guard isMyTurn else { return }
+        let groups = rackGroups.filter { Meld.arrange($0, in: game.context) != nil }
+        guard !groups.isEmpty else {
+            message = "Istakada yan yana dizilmiş geçerli bir per yok. Taşları sürükleyerek de masaya koyabilirsin."
+            emit([.error])
+            return
+        }
+        let room = KastetGame.seriesAreas - draft.count
+        for group in groups.prefix(room) {
+            for tile in group { takeFromRack(tile.id) }
+            let tiles = Meld.arrange(group, in: game.context)?.tiles ?? group
+            draft.append(DraftMeld(id: newDraftID(), tiles: tiles))
+        }
+        emit([.placed])
+    }
+
+    // MARK: - Taslak düzenleme (sürükle-bırak)
+
+    /// Istakadaki taşı masadaki bir pere ya da yeni bir pere koyar (`meldID` nil: yeni per).
+    func placeHandTile(_ id: Int, inMeld meldID: Int?) {
+        guard isMyTurn, let tile = tile(id), placedFromHand[id] == nil else { return }
+        if meldID == nil, draft.count >= KastetGame.seriesAreas {
+            message = "26 seri alanının hepsi dolu; yeni seri açılamaz."
+            emit([.error])
+            return
+        }
+        takeFromRack(id)
+        insert(tile, into: meldID)
+        emit([.placed])
+    }
+
+    /// Masadaki bir taşı başka bir pere ya da yeni bir pere taşır.
+    func moveTableTile(_ id: Int, toMeld meldID: Int?) {
+        guard isMyTurn, let source = draft.firstIndex(where: { $0.tiles.contains { $0.id == id } }) else { return }
+        let sourceID = draft[source].id
+        if meldID == sourceID { return }
+        if meldID == nil, draft.count >= KastetGame.seriesAreas, draft[source].tiles.count > 1 {
+            message = "26 seri alanının hepsi dolu; yeni seri açılamaz."
+            emit([.error])
+            return
+        }
+        let tile = draft[source].tiles.first { $0.id == id }!
+        draft[source].tiles.removeAll { $0.id == id }
+        if let arranged = Meld.arrange(draft[source].tiles, in: game.context) { draft[source].tiles = arranged.tiles }
+        if draft[source].tiles.isEmpty { draft.remove(at: source) }
+        insert(tile, into: meldID)
+        movedTableTiles = true
+        emit([.placed])
+    }
+
+    /// Bu turda masaya konmuş bir el taşını ıstakaya geri alır.
+    func returnToRack(_ id: Int, slot: Int?) {
+        guard isMyTurn else { return }
+        guard placedFromHand[id] != nil else {
+            message = "Masadaki taşlar herkesin; ele geri alınamaz."
+            emit([.error])
+            return
+        }
+        if let index = draft.firstIndex(where: { $0.tiles.contains { $0.id == id } }) {
+            draft[index].tiles.removeAll { $0.id == id }
+            if draft[index].tiles.isEmpty { draft.remove(at: index) }
+        }
+        draftPairs = draftPairs.compactMap { pair in
+            var pair = pair
+            pair.tiles.removeAll { $0.id == id }
+            return pair.tiles.isEmpty ? nil : pair
+        }
+        let original = placedFromHand.removeValue(forKey: id) ?? nil
+        if let target = slot ?? original {
+            let other = slots[target]
+            slots[target] = id
+            if let other, let free = slots.lastIndex(where: { $0 == nil }) { slots[free] = other }
+        }
+        syncSlots()
+        emit([.placed])
+    }
+
+    /// Istakadaki iki taşı (ya da bir taşı ve boş bir yuvayı) yer değiştirir.
     func move(tileID: Int, to slot: Int) {
         guard let from = slots.firstIndex(of: tileID), from != slot else { return }
         slots.swapAt(from, slot)
         emit([.placed])
     }
 
+    /// Elden çift alanına yeni çift koyar (yalnızca seri alanlarının hepsi doluyken).
+    func placeHandTileInPairs(_ id: Int, pairID: Int?) {
+        guard isMyTurn, let tile = tile(id), placedFromHand[id] == nil else { return }
+        guard pairsAllowed else {
+            message = "Çift açmak için 26 seri alanının hepsi dolu olmalı."
+            emit([.error])
+            return
+        }
+        takeFromRack(id)
+        if let pairID, let index = draftPairs.firstIndex(where: { $0.id == pairID }), draftPairs[index].tiles.count < 2 {
+            draftPairs[index].tiles.append(tile)
+        } else {
+            draftPairs.append(DraftMeld(id: newDraftID(), tiles: [tile]))
+        }
+        emit([.placed])
+    }
+
+    func toggleSelection(_ id: Int) {
+        selected = selected == id ? nil : id
+    }
+
+    /// Bu turda elden konmuş taş mı (ıstakaya geri alınabilir)?
+    func isPlacedThisTurn(_ id: Int) -> Bool { placedFromHand[id] != nil }
+
+    private func insert(_ tile: Tile, into meldID: Int?) {
+        if let meldID, let index = draft.firstIndex(where: { $0.id == meldID }) {
+            var tiles = draft[index].tiles + [tile]
+            if let arranged = Meld.arrange(tiles, in: game.context) { tiles = arranged.tiles }
+            draft[index].tiles = tiles
+        } else {
+            draft.append(DraftMeld(id: newDraftID(), tiles: [tile]))
+        }
+    }
+
+    private func takeFromRack(_ id: Int) {
+        let slot = slots.firstIndex(of: id)
+        placedFromHand[id] = slot
+        if let slot { slots[slot] = nil }
+        if selected == id { selected = nil }
+    }
+
+    private func newDraftID() -> Int {
+        defer { nextDraftID += 1 }
+        return nextDraftID
+    }
+
+    private func resetDraft() {
+        draft = game.table.map { DraftMeld(id: newDraftID(), tiles: $0.tiles) }
+        draftPairs = []
+        placedFromHand = [:]
+        movedTableTiles = false
+    }
+
+    // MARK: - Istaka düzeni
+
     /// Eldeki en iyi seri/grupları boşluklarla ayırarak dizer, kalanları renge göre sıralar.
     func arrangeBySets() {
-        let best = MeldFinder.bestSets(in: me.hand, context: game.context, keep: 0)
+        let tiles = rackTiles
+        let best = MeldFinder.bestSets(in: tiles, context: game.context, keep: 0)
         let used = Set(best.melds.flatMap { $0 }.map(\.id))
-        let rest = me.hand.filter { !used.contains($0.id) }.sorted(by: tileOrder)
-        layout(groups: best.melds, rest: rest)
+        layout(groups: best.melds, rest: tiles.filter { !used.contains($0.id) }.sorted(by: tileOrder))
     }
 
     /// Çiftleri yan yana dizer.
     func arrangeByPairs() {
-        let pairs = MeldFinder.pairs(in: me.hand, context: game.context)
+        let tiles = rackTiles
+        let pairs = MeldFinder.pairs(in: tiles, context: game.context)
         let used = Set(pairs.flatMap { $0 }.map(\.id))
-        let rest = me.hand.filter { !used.contains($0.id) }.sorted(by: tileOrder)
-        layout(groups: pairs, rest: rest)
+        layout(groups: pairs, rest: tiles.filter { !used.contains($0.id) }.sorted(by: tileOrder))
     }
 
     private func layout(groups: [[Tile]], rest: [Tile]) {
@@ -287,16 +386,19 @@ final class GameModel {
         return key(a) < key(b)
     }
 
-    /// Eldeki değişikliği yuvalara yansıtır: gidenleri boşaltır, yenileri ilk boş yuvaya koyar.
+    private func swapIntoSlot(_ id: Int, _ slot: Int) {
+        guard let from = slots.firstIndex(of: id), from != slot else { return }
+        slots.swapAt(from, slot)
+    }
+
+    /// Eldeki değişikliği yuvalara yansıtır: gidenleri boşaltır, yenileri en sağdaki boş yuvaya koyar.
     private func syncSlots() {
-        let ids = Set(me.hand.map(\.id))
+        let ids = Set(rackTiles.map(\.id))
         for index in slots.indices where slots[index].map({ !ids.contains($0) }) == true {
             slots[index] = nil
         }
-        // Yeni gelen taş ıstakanın en sağındaki boş yuvaya konur; perlerin arasındaki
-        // boşluklara girip grupları birleştirmesin.
         let placed = Set(slots.compactMap { $0 })
-        for tile in me.hand where !placed.contains(tile.id) {
+        for tile in rackTiles where !placed.contains(tile.id) {
             if let free = slots.lastIndex(where: { $0 == nil }) { slots[free] = tile.id }
         }
         if let selected, !ids.contains(selected) { self.selected = nil }
@@ -304,32 +406,63 @@ final class GameModel {
 
     // MARK: - El akışı
 
+    private func startHand() {
+        resetDraft()
+        syncSlots()
+        if options.autoArrange {
+            arrangeBySets()
+        } else {
+            layout(groups: [], rest: me.hand)
+        }
+        runBots()
+        if isMyTurn { emit([.myTurn]) }
+    }
+
+    /// Masadan çıkarken bot turlarını durdurur.
+    func stop() {
+        botTask?.cancel()
+    }
+
+    /// Bu el oyunun son eli mi?
+    var isLastHand: Bool { handNumber >= options.handCount }
+
+    /// Oyun bitti mi (son el oynandı)?
+    var isGameOver: Bool { isLastHand && outcome != nil }
+
+    /// Bu el dahil toplam puanlar.
+    var runningTotals: [Int] {
+        guard let outcome else { return totals }
+        return zip(totals, outcome.scores).map(+)
+    }
+
+    /// Toplamı en düşük olan(lar).
+    var leaders: [Int] {
+        let totals = runningTotals
+        let best = totals.min() ?? 0
+        return totals.indices.filter { totals[$0] == best }
+    }
+
     func newHand() {
         botTask?.cancel()
-        let outcome = self.outcome
         if let outcome { totals = zip(totals, outcome.scores).map(+) }
         handNumber += 1
-        // Taşlar bitip el puansız kapandıysa aynı kişi yeniden dağıtır.
-        if case .finished = outcome { dealer = (dealer + 1) % 4 }
-        game = Game(deal: Deal.make(dealer: dealer, using: &rng), rules: options.rules)
+        dealer = (dealer + 1) % 4
+        game = KastetGame(deal: Deal.make(dealer: dealer, using: &rng))
         slots = Array(repeating: nil, count: slots.count)
         selected = nil
         message = nil
         startHand()
     }
 
-    @discardableResult
-    private func perform(_ move: (inout Game) throws -> Void) -> Bool {
-        defer { syncSlots() }
-        do {
-            try move(&game)
-            message = nil
-            return true
-        } catch {
-            message = (error as? MoveError)?.turkish ?? "\(error)"
-            emit([.error])
-            return false
-        }
+    private func fail(_ error: Error) {
+        message = (error as? KastetError)?.turkish ?? "\(error)"
+        emit([.error])
+    }
+
+    private func emit(_ newEvents: [TableEvent]) {
+        guard !newEvents.isEmpty else { return }
+        events = newEvents
+        eventSerial += 1
     }
 
     /// Sıra botlardaysa her bot turunu kısa bir arayla oynatır.
@@ -341,12 +474,14 @@ final class GameModel {
                 if Task.isCancelled { return }
                 let before = self.game
                 do {
-                    try withAnimation(.snappy) { try Bot.playTurn(&self.game) }
+                    try withAnimation(.snappy) {
+                        try KastetBot.playTurn(&self.game)
+                        self.resetDraft()
+                    }
                 } catch {
-                    self.message = "Bot hatası: \((error as? MoveError)?.turkish ?? "\(error)")"
+                    self.message = "Bot hatası: \((error as? KastetError)?.turkish ?? "\(error)")"
                     return
                 }
-                self.syncSlots()
                 var events = Self.botEvents(before: before, after: self.game)
                 if !self.game.isOver && self.game.current == Self.human { events.append(.myTurn) }
                 self.emit(events)
@@ -355,74 +490,49 @@ final class GameModel {
     }
 
     /// Bir botun turunu önceki ve sonraki durumu karşılaştırarak olaylara çevirir.
-    private static func botEvents(before: Game, after: Game) -> [TableEvent] {
+    private static func botEvents(before: KastetGame, after: KastetGame) -> [TableEvent] {
         let bot = before.current
-        let previous = before.previousPlayer
         var events: [TableEvent] = []
         if after.pile.count < before.pile.count {
-            events.append(.drew(player: bot, fromDiscard: false, tile: nil, dragged: false))
-        } else if after.players[previous].discards.count < before.players[previous].discards.count {
-            events.append(.drew(player: bot, fromDiscard: true, tile: before.players[previous].discards.last, dragged: false))
-        }
-        let tableTiles = { (game: Game) in game.table.reduce(0) { $0 + $1.tiles.count } }
-        if tableTiles(after) > tableTiles(before) {
+            events.append(.drew(player: bot, tile: nil, dragged: false))
+        } else if after.consecutivePasses > before.consecutivePasses {
+            events.append(.passed(player: bot))
+        } else {
             events.append(.laid(player: bot))
         }
-        if after.players[bot].discards.count > before.players[bot].discards.count, let tile = after.players[bot].discards.last {
-            events.append(.discarded(player: bot, tile: tile, fromSlot: nil))
-        }
-        if after.players[bot].penalties > before.players[bot].penalties {
-            events.append(.penalty(player: bot))
-        }
-        if case let .over(outcome) = after.phase {
+        if let outcome = after.outcome {
             events.append(.handEnded(winner: outcome.winner))
         }
         return events
     }
 }
 
-extension MoveError {
-    var turkish: String {
-        switch self {
-        case .notYourTurn: "Sıra sende değil."
-        case .wrongPhase: "Önce taş çekmelisin ya da şu an bunu yapamazsın."
-        case .noDiscardToTake: "Alınacak taş yok."
-        case .tileNotInHand: "Bu taş elinde değil."
-        case let .invalidOpening(result):
-            switch result {
-            case let .notEnoughPoints(p): "Açmak için 101 puan gerekli; perlerin \(p) puan."
-            case let .notEnoughPairs(n): "Çiftle açmak için 5 çift gerekli; \(n) çiftin var."
-            case .mixedKinds: "Seri/grup ile çift aynı anda açılamaz."
-            default: "Geçersiz per."
-            }
-        case .alreadyOpened: "Zaten açtın."
-        case .notOpened: "Masaya taş işlemek için önce açmalısın."
-        case .invalidMeld: "Bu taşlar geçerli bir per değil."
-        case .kindNotAllowed: "Çiftle açan seri/grup, seri/grupla açan çift indiremez."
-        case .cannotAddToMeld: "Bu taş o pere işlenemez."
-        case .mustUseTakenDiscard: "Yerden aldığın taşı bu turda kullanmalısın (ya da geri bırak)."
-        case .mustKeepOneTile: "Elinde atmak için en az bir taş kalmalı."
-        }
-    }
-}
-
 /// Masada olan bir şey: animasyon, ses ve titreşim bunlara göre çalışır.
 enum TableEvent: Equatable {
-    /// `tile` biliniyorsa (oyuncunun kendi çektiği ya da yerden alınan) yüzü görünür uçar.
-    case drew(player: Int, fromDiscard: Bool, tile: Tile?, dragged: Bool)
-    /// `fromSlot`: oyuncunun dokunarak attığı taşın ıstakadaki yeri (sürükleyerek attıysa nil).
-    case discarded(player: Int, tile: Tile, fromSlot: Int?)
+    /// `tile` biliniyorsa (oyuncunun kendi çektiği) yüzü görünür uçar.
+    case drew(player: Int, tile: Tile?, dragged: Bool)
     case laid(player: Int)
-    case added
+    case passed(player: Int)
     case placed
-    case penalty(player: Int)
     case myTurn
     case handEnded(winner: Int?)
     case error
 }
 
-extension DealOutcome {
-    var winner: Int? {
-        if case let .finished(winner, _) = self { winner } else { nil }
+extension KastetError {
+    var turkish: String {
+        switch self {
+        case .gameOver: "El bitti."
+        case .mustPlay: "Açabileceğin ya da işleyebileceğin taş var: çekmeden önce yere aç."
+        case .handFull: "Elinde 22 taş var: artık çekemezsin, açamıyorsan pas geç."
+        case .cannotPass: "Pas yalnızca elinde 22 taş varken ya da ortada taş kalmadığında geçilir."
+        case .nothingPlayed: "Masaya elinden en az bir taş koymalısın."
+        case .tableTileRemoved: "Masadaki taşlar herkesin; ele geri alınamaz."
+        case .unknownTile: "Bu taş elinde değil."
+        case .invalidMeld: "Masada geçersiz bir per var: kırmızı çerçeveli perleri düzelt ya da \"Geri al\"."
+        case .tooManyMelds: "Masada en fazla 26 seri olabilir."
+        case .pairsNotAllowed: "Çift açmak için 26 seri alanının hepsi dolu olmalı."
+        case .invalidPair: "Çift alanında geçersiz bir çift var."
+        }
     }
 }

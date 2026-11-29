@@ -5,7 +5,6 @@ enum SettingsKey {
     static let playerName = "oyuncuAdi"
     static let handCount = "elSayisi"
     static let botSpeed = "botHizi"
-    static let unopenedCapped = "acmayan404"
     static let autoArrange = "otomatikDiz"
     static let sound = "ses"
     static let haptics = "titresim"
@@ -41,7 +40,6 @@ struct GameOptions {
     var playerName = ""
     var handCount = 5
     var botSpeed = BotSpeed.normal
-    var rules = HouseRules()
     var autoArrange = true
 
     static func current(_ defaults: UserDefaults = .standard) -> GameOptions {
@@ -50,7 +48,6 @@ struct GameOptions {
         let hands = defaults.integer(forKey: SettingsKey.handCount)
         options.handCount = handCounts.contains(hands) ? hands : 5
         options.botSpeed = BotSpeed(rawValue: defaults.string(forKey: SettingsKey.botSpeed) ?? "") ?? .normal
-        options.rules.unopenedCappedOnPairsOkeyFinish = defaults.bool(forKey: SettingsKey.unopenedCapped)
         options.autoArrange = defaults.object(forKey: SettingsKey.autoArrange) as? Bool ?? true
         return options
     }
@@ -67,7 +64,6 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.playerName) private var playerName = ""
     @AppStorage(SettingsKey.handCount) private var handCount = 5
     @AppStorage(SettingsKey.botSpeed) private var botSpeed = BotSpeed.normal.rawValue
-    @AppStorage(SettingsKey.unopenedCapped) private var unopenedCapped = false
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
     @AppStorage(SettingsKey.sound) private var sound = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
@@ -100,16 +96,6 @@ struct SettingsView: View {
                     Toggle("Titreşim", isOn: $haptics)
                 }
 
-                Section {
-                    Picker("Çiftten okeyle bitişte açmayan", selection: $unopenedCapped) {
-                        Text("808 yazar").tag(false)
-                        Text("404 yazar").tag(true)
-                    }
-                } header: {
-                    Text("Ev kuralı")
-                } footer: {
-                    Text("101'in resmi kural kitabı yok; bu durum masadan masaya değişir. 808 katlamanın devamıdır, 404 bazı kaynaklardaki kuraldır.")
-                }
             }
             .navigationTitle("Ayarlar")
             .navigationBarTitleDisplayMode(.inline)

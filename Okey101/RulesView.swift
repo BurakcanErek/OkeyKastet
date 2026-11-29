@@ -1,38 +1,40 @@
 import SwiftUI
 
-/// "Nasıl oynanır": 101 Okey'in kısa kuralları.
+/// "Kurallar": Kastet'in kısa kuralları (Docs/KASTET.md).
 struct RulesView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let sections: [(String, [String])] = [
         ("Amaç", [
-            "Elindeki taşları perlere dizip masaya indirmek ve son taşını atarak eli bitirmek.",
-            "Belirlenen el sayısı sonunda toplam puanı en düşük olan kazanır.",
+            "Elindeki bütün taşları yere açarak ya da işleyerek bitirmek.",
+            "Bitiren −50 yazar; diğerleri ellerinde kalan sayıların toplamını yazar. Okey 25 sayılır.",
+            "Belirlenen el sayısı sonunda toplamı en düşük olan kazanır.",
         ]),
         ("Taşlar ve okey", [
-            "106 taş: 4 renk, 1'den 13'e, her taştan iki tane ve 2 sahte okey.",
-            "Gösterge taşının aynı renkte bir üstü okeydir (13'ün üstü 1). Okey her taşın yerine geçer.",
-            "Sahte okey (yıldızlı taş) joker değildir; okey taşının kendisi yerine kullanılır.",
+            "106 taş: 4 renk, 1'den 13'e, her taştan iki tane ve 2 sahte okey. Herkese 14 taş dağıtılır.",
+            "Gösterge yalnızca okeyi belirler: göstergenin aynı renkte bir üstü okeydir (13'ün üstü 1).",
+            "Okey her taşın yerine geçer. Sahte okey (yıldızlı taş) okey taşının kendisi yerine kullanılır.",
+        ]),
+        ("Tur", [
+            "Sıran gelince ya yere per açar/işlersin ya da ortadan taş çekersin; ikisi aynı turda olmaz.",
+            "Açabileceğin ya da işleyebileceğin taş varsa çekemezsin.",
+            "Taş atma yoktur. Masaya taş koyduysan \"Tamam\" ile sırayı devredersin; taş çekince sıra kendiliğinden geçer.",
+            "En fazla 22 taşa kadar çekebilirsin; 22 taşın varken açamıyorsan pas geçersin.",
+        ]),
+        ("Masa herkesin", [
+            "Yere açılan bütün taşlar ortaktır. Perleri bozmadan yerdeki taşların yerini değiştirebilirsin.",
+            "Örnek: yerde siyah 5-6-7-8 varken elinde kırmızı 5 ve mavi 5 varsa, siyah 5'i alıp üç 5'li grup kurabilirsin.",
+            "Örnek: yerde siyah 5-6-7-8-9 varken elinde siyah 7 varsa, 8 ve 9'u alıp 7-8-9 kurabilirsin.",
+            "Turun sonunda masadaki her per geçerli olmalı ve elinden en az bir taş masaya inmiş olmalı.",
+            "Masadaki taşlar ele geri alınamaz.",
         ]),
         ("Perler", [
             "Seri: aynı renkte art arda en az 3 taş (12-13-1 olmaz).",
             "Grup: aynı sayıda, farklı renklerde 3 veya 4 taş.",
-            "Çift: aynı renk ve sayıda 2 taş.",
+            "Çift: masada 26 seri açılmışsa çiftler çift alanına açılabilir; çift alanındaki taşlar yer değiştirmez.",
         ]),
-        ("Tur", [
-            "Ortadan taş çek ya da soldakinin attığı taşı al. Yerden aldığın taşı o turda bir perde kullanmalısın.",
-            "İstersen per indir ya da masadaki perlere taş işle.",
-            "Turu bir taş atarak bitir.",
-        ]),
-        ("El açma", [
-            "Seri ve gruplarla açmak için indirdiğin perlerin toplamı en az 101 olmalı.",
-            "Çiftle açmak için en az 5 çift gerekir.",
-            "Açmadan masadaki perlere taş işleyemezsin.",
-        ]),
-        ("Puanlama", [
-            "Bitiren −101 yazar. Elinde kalan taşların toplamını açanlar, 202'yi hiç açamayanlar yazar.",
-            "Okey atarak ya da çiftten bitirmek puanları ikiye katlar.",
-            "Okey ya da masaya işlenebilecek bir taş atmak 101 ceza yazar.",
+        ("El kapanırsa", [
+            "Taşlar biter ve herkes art arda pas geçerse el kapanır; kimse −50 almaz, herkes elinde kalanı yazar.",
         ]),
     ]
 
