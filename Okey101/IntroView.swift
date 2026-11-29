@@ -1,23 +1,28 @@
 import SwiftUI
 
-/// Açılış ekranı: logo taşları teker teker masaya iner (önce ortak K, sonra KASTET, sonra OKEY),
-/// ardından alt yazı belirir ve giriş ekranına geçilir. Dokununca atlanır.
+/// Açılış ekranı: amblem bulanıktan netleşerek büyür, üstünden bir parıltı geçer,
+/// alt yazı belirir ve giriş ekranına geçilir. Dokununca atlanır.
 struct IntroView: View {
     let onFinish: () -> Void
 
-    @State private var revealed = 0
+    @State private var appeared = false
+    @State private var shine: CGFloat = 0
     @State private var showsTagline = false
     @State private var finished = false
 
     var body: some View {
         FeltTable {
-            VStack(spacing: 18) {
-                LogoCrossword(size: 1.35, revealed: revealed)
+            VStack(spacing: 14) {
+                Emblem(height: 260)
+                    .overlay(ShineSweep(progress: shine).mask(Emblem(height: 260)))
+                    .scaleEffect(appeared ? 1 : 0.78)
+                    .blur(radius: appeared ? 0 : 18)
+                    .opacity(appeared ? 1 : 0)
                 Text("Taş atmak yok; masa herkesin.")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(Theme.muted)
                     .opacity(showsTagline ? 1 : 0)
-                    .offset(y: showsTagline ? 0 : 6)
+                    .offset(y: showsTagline ? 0 : 8)
             }
         }
         .contentShape(Rectangle())
@@ -26,16 +31,16 @@ struct IntroView: View {
     }
 
     private func play() async {
+        try? await Task.sleep(for: .milliseconds(250))
+        withAnimation(.spring(response: 0.7, dampingFraction: 0.72)) { appeared = true }
+        SoundEngine.shared.play(.lay)
+        Haptics.thud()
+        try? await Task.sleep(for: .milliseconds(550))
+        guard !finished else { return }
+        withAnimation(.easeInOut(duration: 0.8)) { shine = 1 }
         try? await Task.sleep(for: .milliseconds(350))
-        for index in 0..<LogoCrossword.tileCount {
-            guard !Task.isCancelled, !finished else { return }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.62)) { revealed = index + 1 }
-            SoundEngine.shared.play(.place)
-            if index == 0 { Haptics.tap() }
-            try? await Task.sleep(for: .milliseconds(index == 0 ? 260 : 110))
-        }
-        withAnimation(.easeOut(duration: 0.4)) { showsTagline = true }
-        try? await Task.sleep(for: .milliseconds(1100))
+        withAnimation(.easeOut(duration: 0.45)) { showsTagline = true }
+        try? await Task.sleep(for: .milliseconds(1200))
         finish()
     }
 

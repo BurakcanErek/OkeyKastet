@@ -260,10 +260,10 @@ struct TableView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 14).padding(.vertical, 5)
+        .contentTransition(.opacity)
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         .padding(.horizontal, 8)
-        // Yazı değişirken eskisiyle üst üste binmesin.
-        .transaction { $0.animation = nil }
+        .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
     }
 
     private var statusText: String {
@@ -449,6 +449,7 @@ private struct ScoreOverlay: View {
     let outcome: KastetOutcome
     let onExit: () -> Void
     let onRestart: () -> Void
+    @State private var appeared = false
 
     var body: some View {
         ZStack {
@@ -479,8 +480,12 @@ private struct ScoreOverlay: View {
                             Text("\(outcome.scores[player])")
                             Text("\(model.runningTotals[player])")
                         }
-                        .font(.system(size: 14, weight: leading ? .heavy : .semibold).monospacedDigit())
+                        .font(.system(size: 14, weight: leading ? .heavy : .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(leading ? Theme.brassLight : Theme.cream)
+                        // Satırlar sırayla kayarak gelir.
+                        .opacity(appeared ? 1 : 0)
+                        .offset(x: appeared ? 0 : -14)
+                        .animation(.snappy.delay(0.15 + 0.08 * Double(player)), value: appeared)
                     }
                 }
                 if model.isGameOver {
@@ -504,6 +509,7 @@ private struct ScoreOverlay: View {
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.woodEdge, lineWidth: 1.5))
             .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
         }
+        .onAppear { appeared = true }
     }
 
     private var title: String {

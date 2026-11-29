@@ -31,7 +31,7 @@ enum Theme {
     static let star = Color(hex: 0x2E8B57)
 
     static func display(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        .system(size: size, weight: weight, design: .rounded)
     }
 
     /// Keçe masa: ortası açık, kenarları koyu.
@@ -157,6 +157,15 @@ struct Avatar: View {
             .frame(width: size, height: size)
             .background(Circle().fill(Theme.tileBottom))
             .overlay(Circle().strokeBorder(active ? Theme.brass : .clear, lineWidth: size > 30 ? 3 : 2).padding(size > 30 ? -4 : -1))
+            // Sırası gelenin çevresinde yayılan halka.
+            .background {
+                if active {
+                    Circle().stroke(Theme.brass, lineWidth: 2)
+                        .phaseAnimator([false, true]) { ring, expanded in
+                            ring.scaleEffect(expanded ? 1.45 : 1).opacity(expanded ? 0 : 0.8)
+                        } animation: { expanded in expanded ? .easeOut(duration: 1.1) : .linear(duration: 0.01) }
+                }
+            }
             .accessibilityHidden(true)
     }
 }

@@ -34,9 +34,9 @@ struct MenuView: View {
         FeltTable {
             HStack(spacing: 44) {
                 VStack(alignment: .leading, spacing: 12) {
-                    LogoCrossword()
+                    Emblem(height: 230)
                     Text("Taş atmak yok; masa herkesin.")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,76 +75,6 @@ struct MenuView: View {
             if showsSettings {
                 GamePanel(tabs: [.settings, .rules]) { withAnimation(.snappy(duration: 0.25)) { showsSettings = false } }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            }
-        }
-    }
-}
-
-/// Logo: taşlarla bir bulmaca. KASTET yatay, OKEY dikey; ikisi K harfinde kesişir
-/// (Kastet, okeyin K'sinden türer). KASTET harfleri okeyin dört renginde.
-struct LogoCrossword: View {
-    var size: CGFloat = 1.05
-    /// Görünen taş sayısı (açılış animasyonu için); sıra: K, A, S, T, E, T, O, E, Y.
-    var revealed = LogoCrossword.tileCount
-    static let tileCount = 9
-
-    private var gap: CGFloat { 4 * size / 1.05 }
-    private let kastetColors: [Color] = [
-        TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor, TileColor.blue.swiftUIColor,
-        TileColor.black.swiftUIColor, TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor,
-    ]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: gap) {
-            tile("O", color: Theme.wood, order: 6, from: CGSize(width: 0, height: -40))
-            HStack(spacing: gap) {
-                ForEach(Array("KASTET".enumerated()), id: \.offset) { index, letter in
-                    tile(letter, color: kastetColors[index], order: index, isShared: index == 0,
-                         from: index == 0 ? .zero : CGSize(width: 40, height: 0))
-                }
-            }
-            tile("E", color: Theme.wood, order: 7, from: CGSize(width: 0, height: 40))
-            tile("Y", color: Theme.wood, order: 8, from: CGSize(width: 0, height: 40))
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Okey Kastet")
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private func tile(_ letter: Character, color: Color, order: Int, isShared: Bool = false, from offset: CGSize) -> some View {
-        let shown = order < revealed
-        return LetterTile(letter: letter, color: color, size: size, isShared: isShared)
-            .opacity(shown ? 1 : 0)
-            .scaleEffect(shown ? 1 : (isShared ? 1.6 : 0.8))
-            .offset(shown ? .zero : offset)
-    }
-}
-
-/// Üstünde harf olan krem taş (TileView ile aynı kabartma ve gölge).
-private struct LetterTile: View {
-    let letter: Character
-    let color: Color
-    let size: CGFloat
-    /// İki kelimenin kesiştiği K: pirinç çerçeveyle vurgulanır.
-    var isShared = false
-
-    var body: some View {
-        let radius = 6 * size
-        ZStack {
-            RoundedRectangle(cornerRadius: radius)
-                .fill(Theme.tileEdge)
-                .offset(y: 2.5 * size)
-            RoundedRectangle(cornerRadius: radius)
-                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
-            Text(String(letter))
-                .font(Theme.display(28 * size, weight: .black))
-                .foregroundStyle(color)
-        }
-        .frame(width: 34 * size, height: 48 * size)
-        .shadow(color: .black.opacity(0.35), radius: 3 * size, y: 3 * size)
-        .overlay {
-            if isShared {
-                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brass, lineWidth: 2.5)
             }
         }
     }
