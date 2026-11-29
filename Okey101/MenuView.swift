@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     /// Her yeni oyun yeni bir kimlik alır; masa sıfırdan kurulur.
     @State private var gameID: UUID?
+    @State private var resumes = false
     @State private var showsIntro = true
 
     var body: some View {
@@ -13,12 +14,14 @@ struct RootView: View {
                     .transition(.opacity)
                     .zIndex(1)
             } else if let gameID {
-                TableView(onExit: { withAnimation { self.gameID = nil } },
-                          onRestart: { self.gameID = UUID() })
+                TableView(resume: resumes,
+                          onExit: { withAnimation { self.gameID = nil } },
+                          onRestart: { resumes = false; self.gameID = UUID() })
                     .id(gameID)
                     .transition(.opacity)
             } else {
-                MenuView(onPlay: { withAnimation { gameID = UUID() } })
+                MenuView(onPlay: { resumes = false; withAnimation { gameID = UUID() } },
+                         onResume: { resumes = true; withAnimation { gameID = UUID() } })
                     .transition(.opacity)
             }
         }
@@ -28,6 +31,8 @@ struct RootView: View {
 /// Giriş ekranı: solda ıstakada logo ve başlık, sağda düğmeler.
 struct MenuView: View {
     let onPlay: () -> Void
+    /// Kayıtlı oyundan devam.
+    let onResume: () -> Void
     @State private var showsSettings = false
 
     var body: some View {
@@ -42,11 +47,26 @@ struct MenuView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 10) {
-                    Button(action: onPlay) {
-                        Label("Masaya otur", systemImage: "play.fill")
+                    if let saved = SavedGame.load() {
+                        Button(action: onResume) {
+                            VStack(spacing: 2) {
+                                Label("Devam et", systemImage: "play.fill")
+                                Text("El \(saved.handNumber) · kaldığın yerden")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .opacity(0.75)
+                            }
+                        }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 58))
+                        .font(Theme.display(19))
+                        Button("Yeni oyun", action: onPlay)
+                            .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
+                    } else {
+                        Button(action: onPlay) {
+                            Label("Masaya otur", systemImage: "play.fill")
+                        }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 58))
+                        .font(Theme.display(19))
                     }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 58))
-                    .font(Theme.display(19))
 
                     Button {} label: {
                         HStack {

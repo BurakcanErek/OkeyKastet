@@ -5,8 +5,15 @@
 ///    kendi taşlarıyla birleştirip yeni perler kurar, sonra yine işler,
 /// 4. seri alanları doluysa çiftlerini açar.
 /// Hiç taş indiremezse çeker; çekemiyorsa pas geçer.
+///
+/// Zorluk: Kolay yalnızca kendi perlerini açar (açamazsa işler); Orta açar ve işler;
+/// Zor ayrıca masadaki fazla taşları alıp yeni perler kurar.
+public enum KastetBotLevel: String, CaseIterable, Sendable, Codable {
+    case easy, medium, hard
+}
+
 public enum KastetBot {
-    public static func playTurn(_ game: inout KastetGame) throws(KastetError) {
+    public static func playTurn(_ game: inout KastetGame, level: KastetBotLevel = .hard) throws(KastetError) {
         let context = game.context
         let player = game.current
         var hand = game.players[player].hand
@@ -14,8 +21,9 @@ public enum KastetBot {
         let startCount = hand.count
 
         layOwnMelds(&hand, &table, context)
-        extend(&hand, &table, context)
-        if borrow(&hand, &table, context) { extend(&hand, &table, context) }
+        // Kolay bot yalnızca zorunluysa işler (çekemeyeceği bir taş varken).
+        if level != .easy || hand.count == startCount { extend(&hand, &table, context) }
+        if level == .hard, borrow(&hand, &table, context) { extend(&hand, &table, context) }
 
         var newPairs: [[Tile]] = []
         if table.count >= KastetGame.seriesAreas {

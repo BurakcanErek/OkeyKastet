@@ -1,5 +1,5 @@
 /// Masadaki bir per. Kastet'te masa ortaktır: her per her oyuncunun kullanımındadır.
-public struct TableMeld: Hashable, Sendable, Identifiable {
+public struct TableMeld: Hashable, Sendable, Identifiable, Codable {
     public let id: Int
     /// Dizilmiş hali (seri küçükten büyüğe, okeyler boşluklarda).
     public let tiles: [Tile]
@@ -8,12 +8,12 @@ public struct TableMeld: Hashable, Sendable, Identifiable {
     public let kind: MeldKind
 }
 
-public struct KastetPlayer: Sendable {
+public struct KastetPlayer: Sendable, Codable {
     public internal(set) var hand: [Tile]
 }
 
 /// El sonucu.
-public enum KastetOutcome: Sendable, Equatable {
+public enum KastetOutcome: Sendable, Equatable, Codable {
     /// Biri bütün taşlarını yere açtı; oyuncu sırasıyla cezalar (bitiren −50).
     case finished(winner: Int, scores: [Int])
     /// Taşlar bitti ya da herkes art arda pas geçti; herkes elinde kalanı yazar.
@@ -54,7 +54,8 @@ public enum KastetError: Error, Equatable, Sendable {
 }
 
 /// Kastet'in bir eli (Docs/KASTET.md).
-public struct KastetGame: Sendable {
+/// Kaydedilebilir (Codable): uygulama oyunu kapanışta saklayıp kaldığı yerden sürdürür.
+public struct KastetGame: Sendable, Codable {
     public static let maxHand = 22
     public static let seriesAreas = 26
     public static let finishScore = -50

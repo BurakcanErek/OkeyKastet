@@ -122,6 +122,7 @@ private struct SettingsPane: View {
     @AppStorage(SettingsKey.playerName) private var playerName = ""
     @AppStorage(SettingsKey.handCount) private var handCount = 5
     @AppStorage(SettingsKey.botSpeed) private var botSpeed = BotSpeed.normal.rawValue
+    @AppStorage(SettingsKey.botLevel) private var botLevel = KastetBotLevel.medium.rawValue
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
     @AppStorage(SettingsKey.sound) private var sound = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
@@ -142,6 +143,9 @@ private struct SettingsPane: View {
                     field("Oyun uzunluğu") {
                         PillPicker(options: GameOptions.handCounts.map { ("\($0) el", $0) }, selection: $handCount)
                     }
+                    field("Bot zorluğu") {
+                        PillPicker(options: KastetBotLevel.allCases.map { ($0.title, $0.rawValue) }, selection: $botLevel)
+                    }
                     field("Bot hızı") {
                         PillPicker(options: BotSpeed.allCases.map { ($0.title, $0.rawValue) }, selection: $botSpeed)
                     }
@@ -154,7 +158,7 @@ private struct SettingsPane: View {
                     sectionTitle("Ses ve titreşim").padding(.top, 8)
                     toggle("Oyun sesleri", isOn: $sound)
                     toggle("Titreşim", isOn: $haptics)
-                    Text("Oyun uzunluğu, bot hızı ve otomatik dizme yeni oyunda geçerli olur.")
+                    Text("Değişiklikler hemen geçerli olur; otomatik dizme bir sonraki elde uygulanır.")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.muted)
                         .padding(.top, 10)

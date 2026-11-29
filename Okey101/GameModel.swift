@@ -40,8 +40,9 @@ final class GameModel {
     /// Dağıtım üreteci. Geliştirme sürümünde `-seed 42` başlatma ayarıyla sabitlenebilir.
     private var rng: SeededGenerator
 
-    let names: [String]
-    let options: GameOptions
+    /// Ayarlar; menü paneli kapanınca yeniden okunur, böylece değişiklikler oyunda hemen geçerli olur.
+    private(set) var options: GameOptions
+    var names: [String] { [options.displayName, "Ayşe", "Elif", "Mert"] }
 
     /// Son hamlelerin olayları (animasyon, ses, titreşim için). `eventSerial` her yayında artar.
     private(set) var events: [TableEvent] = []
@@ -49,14 +50,42 @@ final class GameModel {
 
     init(options: GameOptions = .current()) {
         self.options = options
-        names = [options.displayName, "Ayşe", "Elif", "Mert"]
         var rng = SeededGenerator(seed: Self.launchSeed ?? UInt64.random(in: 0...UInt64.max))
         let firstDealer = Int.random(in: 0..<4, using: &rng)
         dealer = firstDealer
         game = KastetGame(deal: Deal.make(dealer: firstDealer, using: &rng))
         self.rng = rng
         slots = Array(repeating: nil, count: Self.slotsPerRow * Self.rowCount)
-        startHand()
+        prepareHand()
+    }
+
+    /// Kayıtlı oyundan devam eder.
+    init(saved: SavedGame, options: GameOptions = .current()) {
+        self.options = options
+        game = saved.game
+        slots = saved.slots
+        totals = saved.totals
+        handNumber = saved.handNumber
+        dealer = saved.dealer
+        rng = saved.rng
+        resetDraft()
+        syncSlots()
+    }
+
+    private var hasBegun = false
+
+    /// Masa ekranı açılınca oyunu başlatır (botlar oynar, kayıt başlar). Modeli kurmak yan etkisizdir:
+    /// SwiftUI görünümü yeniden kurarken geçici bir model kayıtlı oyunun üstüne yazmasın diye.
+    func begin() {
+        guard !hasBegun else { return }
+        hasBegun = true
+        runBots()
+        if isMyTurn { emit([.myTurn]) } else { save() }
+    }
+
+    /// Ayarları yeniden okur (bot hızı ve zorluğu, oyun uzunluğu, ad).
+    func reloadOptions() {
+        options = .current()
     }
 
     private static var launchSeed: UInt64? {
@@ -434,7 +463,7 @@ final class GameModel {
 
     // MARK: - El akışı
 
-    private func startHand() {
+    private func prepareHand() {
         resetDraft()
         syncSlots()
         if options.autoArrange {
@@ -442,8 +471,12 @@ final class GameModel {
         } else {
             layout(groups: [], rest: me.hand)
         }
+    }
+
+    private func startHand() {
+        prepareHand()
         runBots()
-        if isMyTurn { emit([.myTurn]) }
+        if isMyTurn { emit([.myTurn]) } else { save() }
     }
 
     /// Masadan çıkarken bot turlarını durdurur.
@@ -491,6 +524,23 @@ final class GameModel {
         guard !newEvents.isEmpty else { return }
         events = newEvents
         eventSerial += 1
+        save()
+    }
+
+    // MARK: - Kayıt
+
+    /// Oyunu kaydeder (her olaydan sonra). Turdaki yarım taslak kaydedilmez: masa son onaylı hâliyle,
+    /// masaya konmuş el taşları ıstakadaki yerleriyle saklanır. Oyun bitince kayıt silinir.
+    private func save() {
+        guard !isGameOver else {
+            SavedGame.clear()
+            return
+        }
+        var rackSlots = slots
+        for (id, slot) in placedFromHand {
+            if let slot, rackSlots[slot] == nil { rackSlots[slot] = id }
+        }
+        SavedGame(game: game, slots: rackSlots, totals: totals, handNumber: handNumber, dealer: dealer, rng: rng).store()
     }
 
     /// Sıra botlardaysa her bot turunu kısa bir arayla oynatır.
@@ -503,7 +553,7 @@ final class GameModel {
                 let before = self.game
                 do {
                     try withAnimation(.snappy) {
-                        try KastetBot.playTurn(&self.game)
+                        try KastetBot.playTurn(&self.game, level: self.options.botLevel)
                         self.resetDraft()
                     }
                 } catch {
@@ -532,6 +582,32 @@ final class GameModel {
             events.append(.handEnded(winner: outcome.winner))
         }
         return events
+    }
+}
+
+/// Kaydedilmiş oyun (UserDefaults'ta JSON).
+struct SavedGame: Codable {
+    var game: KastetGame
+    var slots: [Int?]
+    var totals: [Int]
+    var handNumber: Int
+    var dealer: Int
+    var rng: SeededGenerator
+
+    static func load() -> SavedGame? {
+        guard let data = UserDefaults.standard.data(forKey: SettingsKey.savedGame) else { return nil }
+        return try? JSONDecoder().decode(SavedGame.self, from: data)
+    }
+
+    static var exists: Bool { load() != nil }
+
+    func store() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        UserDefaults.standard.set(data, forKey: SettingsKey.savedGame)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: SettingsKey.savedGame)
     }
 }
 

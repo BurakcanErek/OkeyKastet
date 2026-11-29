@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import OkeyEngine
 
@@ -195,5 +196,38 @@ struct KastetBotTests {
             #expect(g.table.count <= KastetGame.seriesAreas)
             if turns > 600 { Issue.record("El bitmedi"); return }
         }
+    }
+
+    /// Her zorlukta botlar (biri her seviyeden) karışık masada eli kurallara uygun bitirir.
+    @Test(arguments: 0..<20)
+    func mixedLevelGamesFinish(seed: Int) throws {
+        let levels: [KastetBotLevel] = [.easy, .medium, .hard, .medium]
+        var rng = SplitMix64(seed: UInt64(seed) &+ 7_000)
+        var g = KastetGame(deal: Deal.make(dealer: seed % 4, using: &rng))
+        var turns = 0
+        while !g.isOver {
+            try KastetBot.playTurn(&g, level: levels[g.current])
+            turns += 1
+            let total = g.players.reduce(0) { $0 + $1.hand.count } + g.pile.count
+                + g.table.reduce(0) { $0 + $1.tiles.count } + g.pairs.reduce(0) { $0 + $1.tiles.count } + 1
+            #expect(total == 106)
+            if turns > 600 { Issue.record("El bitmedi"); return }
+        }
+    }
+
+    /// Kaydedilen oyun aynen geri yüklenir ve kaldığı yerden oynanabilir.
+    @Test func gameRoundTripsThroughCodable() throws {
+        var rng = SplitMix64(seed: 42)
+        var g = KastetGame(deal: Deal.make(dealer: 1, using: &rng))
+        for _ in 0..<12 where !g.isOver { try KastetBot.playTurn(&g) }
+        let data = try JSONEncoder().encode(g)
+        var restored = try JSONDecoder().decode(KastetGame.self, from: data)
+        #expect(restored.players.map(\.hand) == g.players.map(\.hand))
+        #expect(restored.table == g.table)
+        #expect(restored.pile == g.pile)
+        #expect(restored.current == g.current)
+        try KastetBot.playTurn(&restored)
+        try KastetBot.playTurn(&g)
+        #expect(restored.table == g.table)
     }
 }

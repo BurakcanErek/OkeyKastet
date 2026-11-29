@@ -1,6 +1,6 @@
 /// Tohumlu rastgele sayı üreteci (SplitMix64). Aynı tohum aynı dağıtımı verir:
 /// testlerde ve hata ayıklarken bir eli tekrar oynatmak için.
-public struct SeededGenerator: RandomNumberGenerator, Sendable {
+public struct SeededGenerator: RandomNumberGenerator, Sendable, Codable {
     private var state: UInt64
 
     public init(seed: UInt64) { state = seed }

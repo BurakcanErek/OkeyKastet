@@ -8,7 +8,15 @@ struct TableView: View {
     /// Aynı ayarlarla yeni oyun.
     let onRestart: () -> Void
 
-    @State private var model = GameModel()
+    @State private var model: GameModel
+
+    /// `resume`: kayıtlı oyun varsa ondan devam et.
+    init(resume: Bool = false, onExit: @escaping () -> Void, onRestart: @escaping () -> Void) {
+        self.onExit = onExit
+        self.onRestart = onRestart
+        let saved = resume ? SavedGame.load() : nil
+        _model = State(initialValue: saved.map { GameModel(saved: $0) } ?? GameModel())
+    }
     @State private var drag = DragController()
     @State private var flights = FlightController()
     @State private var showsMenu = false
@@ -46,6 +54,7 @@ struct TableView: View {
                 if showsMenu {
                     GamePanel(tabs: [.game, .settings, .rules], initial: .settings,
                               gameActions: .init(onRestart: restart, onExit: exit)) {
+                        model.reloadOptions()
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -54,6 +63,7 @@ struct TableView: View {
             .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
             .foregroundStyle(Theme.cream)
+            .onAppear { model.begin() }
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
             }

@@ -5,6 +5,8 @@ enum SettingsKey {
     static let playerName = "oyuncuAdi"
     static let handCount = "elSayisi"
     static let botSpeed = "botHizi"
+    static let botLevel = "botZorlugu"
+    static let savedGame = "kayitliOyun"
     static let autoArrange = "otomatikDiz"
     static let sound = "ses"
     static let haptics = "titresim"
@@ -33,13 +35,26 @@ enum BotSpeed: String, CaseIterable, Identifiable {
     }
 }
 
-/// Yeni oyun başlarken ayarlardan okunan seçenekler.
+extension KastetBotLevel: Identifiable {
+    public var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .easy: "Kolay"
+        case .medium: "Orta"
+        case .hard: "Zor"
+        }
+    }
+}
+
+/// Ayarlardan okunan seçenekler. Oyun sırasında da yeniden okunur (ayar değişince hemen geçerli olur).
 struct GameOptions {
     static let handCounts = [1, 3, 5, 7]
 
     var playerName = ""
     var handCount = 5
     var botSpeed = BotSpeed.normal
+    var botLevel = KastetBotLevel.medium
     var autoArrange = true
 
     static func current(_ defaults: UserDefaults = .standard) -> GameOptions {
@@ -48,6 +63,7 @@ struct GameOptions {
         let hands = defaults.integer(forKey: SettingsKey.handCount)
         options.handCount = handCounts.contains(hands) ? hands : 5
         options.botSpeed = BotSpeed(rawValue: defaults.string(forKey: SettingsKey.botSpeed) ?? "") ?? .normal
+        options.botLevel = KastetBotLevel(rawValue: defaults.string(forKey: SettingsKey.botLevel) ?? "") ?? .medium
         options.autoArrange = defaults.object(forKey: SettingsKey.autoArrange) as? Bool ?? true
         return options
     }
