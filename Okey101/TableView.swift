@@ -11,7 +11,7 @@ struct TableView: View {
     @State private var model = GameModel()
     @State private var drag = DragController()
     @State private var flights = FlightController()
-    @State private var confirmsExit = false
+    @State private var showsMenu = false
 
     var body: some View {
         GeometryReader { geo in
@@ -42,19 +42,20 @@ struct TableView: View {
                     ScoreOverlay(model: model, outcome: outcome, onExit: exit, onRestart: restart)
                         .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
+
+                if showsMenu {
+                    GamePanel(tabs: [.game, .settings, .rules],
+                              gameActions: .init(onRestart: restart, onExit: exit)) {
+                        withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
             }
             .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
             .foregroundStyle(Theme.cream)
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
-            }
-            .confirmationDialog("Oyundan çıkılsın mı?", isPresented: $confirmsExit, titleVisibility: .visible) {
-                Button("Ana menüye dön", role: .destructive, action: exit)
-                Button("Yeni oyun başlat", action: restart)
-                Button("Oyuna devam et", role: .cancel) {}
-            } message: {
-                Text("Bu oyunun ilerlemesi kaydedilmez.")
             }
         }
     }
@@ -73,7 +74,7 @@ struct TableView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { confirmsExit = true } label: {
+            Button { withAnimation(.snappy(duration: 0.25)) { showsMenu = true } } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.brass)

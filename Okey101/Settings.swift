@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Ayar anahtarları (UserDefaults / @AppStorage).
 enum SettingsKey {
@@ -55,55 +55,5 @@ struct GameOptions {
     var displayName: String {
         let trimmed = playerName.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? "Sen" : String(trimmed.prefix(12))
-    }
-}
-
-/// Ayarlar ekranı.
-struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage(SettingsKey.playerName) private var playerName = ""
-    @AppStorage(SettingsKey.handCount) private var handCount = 5
-    @AppStorage(SettingsKey.botSpeed) private var botSpeed = BotSpeed.normal.rawValue
-    @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
-    @AppStorage(SettingsKey.sound) private var sound = true
-    @AppStorage(SettingsKey.haptics) private var haptics = true
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Oyuncu") {
-                    TextField("Adın (boş bırakılırsa \"Sen\")", text: $playerName)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
-                }
-
-                Section {
-                    Picker("Oyun uzunluğu", selection: $handCount) {
-                        ForEach(GameOptions.handCounts, id: \.self) { Text("\($0) el").tag($0) }
-                    }
-                    Picker("Bot hızı", selection: $botSpeed) {
-                        ForEach(BotSpeed.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    Toggle("El başında taşları otomatik diz", isOn: $autoArrange)
-                } header: {
-                    Text("Oyun")
-                } footer: {
-                    Text("Oyun, seçilen el sayısı oynanınca biter; toplamı en düşük olan kazanır. Değişiklikler yeni oyunda geçerli olur.")
-                }
-
-                Section("Ses ve titreşim") {
-                    Toggle("Oyun sesleri", isOn: $sound)
-                    Toggle("Titreşim", isOn: $haptics)
-                }
-
-            }
-            .navigationTitle("Ayarlar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Tamam") { dismiss() }
-                }
-            }
-        }
     }
 }

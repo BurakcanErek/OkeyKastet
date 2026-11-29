@@ -24,7 +24,6 @@ struct RootView: View {
 struct MenuView: View {
     let onPlay: () -> Void
     @State private var showsSettings = false
-    @State private var showsRules = false
 
     var body: some View {
         FeltTable {
@@ -59,20 +58,20 @@ struct MenuView: View {
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 48))
                     .disabled(true)
 
-                    HStack(spacing: 10) {
-                        Button("Ayarlar") { showsSettings = true }
-                            .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
-                        Button("Kurallar") { showsRules = true }
-                            .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
-                    }
+                    Button("Ayarlar ve kurallar") { withAnimation(.snappy(duration: 0.25)) { showsSettings = true } }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
                 }
                 .frame(width: 320)
             }
             .padding(.horizontal, 40)
             .padding(.vertical, 24)
         }
-        .sheet(isPresented: $showsSettings) { SettingsView() }
-        .sheet(isPresented: $showsRules) { RulesView() }
+        .overlay {
+            if showsSettings {
+                GamePanel(tabs: [.settings, .rules]) { withAnimation(.snappy(duration: 0.25)) { showsSettings = false } }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
     }
 }
 
