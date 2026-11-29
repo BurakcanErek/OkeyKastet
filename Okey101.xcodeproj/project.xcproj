@@ -40,7 +40,7 @@
         "DEVELOPMENT_TEAM": "N8DWNK8AVL",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_KEY_CFBundleDisplayName": "Kastet",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Okey Kastet",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.board-games",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",

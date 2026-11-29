@@ -30,15 +30,7 @@ struct MenuView: View {
         FeltTable {
             HStack(spacing: 44) {
                 VStack(alignment: .leading, spacing: 12) {
-                    logoRack
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("OKEY 101")
-                            .font(.system(size: 14, weight: .heavy)).tracking(4)
-                            .foregroundStyle(Theme.brass)
-                        Text("Kastet")
-                            .font(Theme.display(58, weight: .black))
-                            .foregroundStyle(Theme.cream)
-                    }
+                    LogoCrossword()
                     Text("Taş atmak yok; masa herkesin.")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Theme.muted)
@@ -82,28 +74,62 @@ struct MenuView: View {
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .sheet(isPresented: $showsRules) { RulesView() }
     }
+}
 
-    /// Küçük bir ıstakada üç renkte 1 ve sahte okey.
-    private var logoRack: some View {
-        let context = OkeyContext(indicator: .number(.yellow, 5))
-        let tiles = [
-            Tile(id: 0, face: .number(.red, 1)),
-            Tile(id: 1, face: .number(.yellow, 1)),
-            Tile(id: 2, face: .number(.blue, 1)),
-            Tile(id: 3, face: .falseJoker),
-        ]
-        return HStack(spacing: 6) {
-            ForEach(tiles) { TileView(tile: $0, context: context, size: 1.2) }
+/// Logo: taşlarla bir bulmaca. KASTET yatay, OKEY dikey; ikisi K harfinde kesişir
+/// (Kastet, okeyin K'sinden türer). KASTET harfleri okeyin dört renginde.
+private struct LogoCrossword: View {
+    private let size: CGFloat = 1.05
+    private let gap: CGFloat = 4
+    private let kastetColors: [Color] = [
+        TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor, TileColor.blue.swiftUIColor,
+        TileColor.black.swiftUIColor, TileColor.red.swiftUIColor, TileColor.yellow.swiftUIColor,
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: gap) {
+            LetterTile(letter: "O", color: Theme.wood, size: size)
+            HStack(spacing: gap) {
+                ForEach(Array("KASTET".enumerated()), id: \.offset) { index, letter in
+                    LetterTile(letter: letter, color: kastetColors[index], size: size, isShared: index == 0)
+                }
+            }
+            LetterTile(letter: "E", color: Theme.wood, size: size)
+            LetterTile(letter: "Y", color: Theme.wood, size: size)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [Theme.rackLight, Theme.rackMid, Theme.rackDark], startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.45), radius: 10, y: 8)
-        )
-        .accessibilityHidden(true)
+        .accessibilityElement()
+        .accessibilityLabel("Okey Kastet")
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Üstünde harf olan krem taş (TileView ile aynı kabartma ve gölge).
+private struct LetterTile: View {
+    let letter: Character
+    let color: Color
+    let size: CGFloat
+    /// İki kelimenin kesiştiği K: pirinç çerçeveyle vurgulanır.
+    var isShared = false
+
+    var body: some View {
+        let radius = 6 * size
+        ZStack {
+            RoundedRectangle(cornerRadius: radius)
+                .fill(Theme.tileEdge)
+                .offset(y: 2.5 * size)
+            RoundedRectangle(cornerRadius: radius)
+                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
+            Text(String(letter))
+                .font(Theme.display(28 * size, weight: .black))
+                .foregroundStyle(color)
+        }
+        .frame(width: 34 * size, height: 48 * size)
+        .shadow(color: .black.opacity(0.35), radius: 3 * size, y: 3 * size)
+        .overlay {
+            if isShared {
+                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brass, lineWidth: 2.5)
+            }
+        }
     }
 }
 

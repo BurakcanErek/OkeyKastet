@@ -6,8 +6,6 @@ struct TileView: View {
     let context: OkeyContext
     var size: CGFloat = 1
     var selected = false
-    /// Masadaki okeyin temsil ettiği yüz (küçük not olarak gösterilir).
-    var standsFor: Face?
 
     var body: some View {
         let radius = 6 * size
@@ -28,24 +26,20 @@ struct TileView: View {
                 RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brass, lineWidth: 2)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            // Masadaki okeyin yerine geçtiği sayı (örn. "=8").
-            if context.isOkey(tile), case let .number(color, value) = standsFor {
-                Text("=\(value)")
-                    .font(.system(size: 9 * max(size, 0.8), weight: .heavy))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 3)
-                    .background(Capsule().fill(color.swiftUIColor))
-                    .foregroundStyle(.white)
-                    .offset(x: 5, y: -6)
-            }
-        }
         .offset(y: selected ? -7 : 0)
         .accessibilityLabel(accessibilityText)
     }
 
     @ViewBuilder private var content: some View {
+        // Okey kapalı (arkası dönük) gösterilir: joker olduğu için yüzü önemsizdir; pirinç çerçeveden tanınır.
+        if context.isOkey(tile) {
+            EmptyView()
+        } else {
+            face
+        }
+    }
+
+    @ViewBuilder private var face: some View {
         switch tile.face {
         case let .number(color, value):
             VStack(spacing: 3 * size) {

@@ -1,4 +1,4 @@
-# Okey 101: Kastet — Oyun kuralları
+# Okey Kastet — Oyun kuralları
 
 Kaynak: **ciftokey.com — "Kastet Oyunu Kuralları"** (https://www.ciftokey.com/kurallar-kastet.htm).
 Sayfadaki kurallar aynen alınmıştır. Sayfanın belirtmediği konular **Ev kuralı** olarak işaretlidir.

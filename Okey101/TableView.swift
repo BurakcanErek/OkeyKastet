@@ -219,8 +219,8 @@ struct TableView: View {
             FlowLayout(spacing: 8) {
                 ForEach(model.game.pairs) { pair in
                     HStack(spacing: 2) {
-                        ForEach(Array(pair.tiles.enumerated()), id: \.element.id) { index, tile in
-                            TileView(tile: tile, context: model.game.context, size: 0.6, standsFor: pair.faces[index])
+                        ForEach(pair.tiles) { tile in
+                            TileView(tile: tile, context: model.game.context, size: 0.6)
                         }
                     }
                 }
@@ -337,9 +337,8 @@ private struct DraftMeldView: View {
         let tiles = arranged?.tiles ?? meld.tiles
         let hovered = drag.hovered == .meld(meld.id)
         HStack(spacing: 2) {
-            ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
-                TileView(tile: tile, context: model.game.context, size: tileSize,
-                         standsFor: arranged?.interpretation.faces[index])
+            ForEach(tiles) { tile in
+                TileView(tile: tile, context: model.game.context, size: tileSize)
                     .overlay {
                         if model.isPlacedThisTurn(tile.id) {
                             RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.brassLight, lineWidth: 1.5)
