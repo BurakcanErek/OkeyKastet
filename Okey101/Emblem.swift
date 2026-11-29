@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Oyunun amblemi (kasket, taşlar, "Okey Kastet" yazısı). Kenarları keçeye yumuşakça karışır.
+/// Oyunun amblemi (kasket, taşlar, "Okey Kastet" yazısı). Görselde altın halkanın dışı şeffaftır.
 struct Emblem: View {
     var height: CGFloat
 
@@ -9,12 +9,10 @@ struct Emblem: View {
             .resizable()
             .scaledToFit()
             .frame(height: height)
-            .mask(
-                EllipticalGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)])
-            )
             .accessibilityLabel("Okey Kastet")
             .accessibilityAddTraits(.isHeader)
     }
+
 }
 
 /// Amblemin üstünden geçen pirinç parıltı (açılışta bir kez).
