@@ -18,6 +18,7 @@ struct OnlineView: View {
     @State private var page = Page.home
     /// Açık yazışma.
     @State private var chatWith: FriendInfo?
+    @State private var showsWheel = false
     /// Kapatılan masa çağrıları.
     @State private var dismissedInvites: Set<String> = []
 
@@ -55,6 +56,12 @@ struct OnlineView: View {
                 if case let .matching(players) = session.phase {
                     MatchingPanel(players: players) { session.cancelMatch() }
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+                if showsWheel {
+                    LuckyWheelPanel(account: account) {
+                        withAnimation(.snappy(duration: 0.25)) { showsWheel = false }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 if let friend = chatWith {
                     ChatView(account: account, friend: friend) {
@@ -211,8 +218,39 @@ struct OnlineView: View {
             Spacer()
             Text(page.title).font(Theme.display(22)).foregroundStyle(Theme.brass)
             Spacer()
-            Color.clear.frame(width: 110, height: 1)
+            Group {
+                if account.isSignedIn, page == .home, session.phase == .idle || failure != nil {
+                    wheelButton
+                }
+            }
+            .frame(width: 110, alignment: .trailing)
         }
+    }
+
+    /// Şans çarkı: çevrilebiliyorsa üstünde nokta yanar.
+    private var wheelButton: some View {
+        let ready = account.profile?.spinAvailable == true
+        return Button { withAnimation(.snappy(duration: 0.25)) { showsWheel = true } } label: {
+            Label("Çark", systemImage: "gift.fill")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(ready ? Theme.wood : Theme.brass)
+                .padding(.horizontal, 12).frame(height: 32)
+                .background {
+                    if ready {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
+                    }
+                }
+                .woodPanel(cornerRadius: 10)
+                .overlay(alignment: .topTrailing) {
+                    if ready {
+                        Circle().fill(Color(hex: 0xE0574A)).frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(Theme.wood, lineWidth: 1.5))
+                            .offset(x: 3, y: -3)
+                    }
+                }
+        }
+        .accessibilityLabel(ready ? "Şans çarkı: bugün çevirebilirsin" : "Şans çarkı")
     }
 
     // MARK: Alt sekmeler

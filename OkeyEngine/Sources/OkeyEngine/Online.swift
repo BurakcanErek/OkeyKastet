@@ -54,6 +54,50 @@ public enum ServerMessage: Codable, Sendable {
     case turnExtended(chips: Int)
 }
 
+/// Günlük ücretsiz şans çarkı: dilimler (çarkta görünen sırayla) ve ağırlıkları. Sonucu sunucu seçer.
+/// Ortalama kazanç çevirme başına yaklaşık 245 çip; en büyük ödül 1000 çip (%2).
+public enum LuckyWheel {
+    public struct Slice: Sendable, Equatable {
+        public let chips: Int
+        /// Yüzde olarak olasılık (toplam 100).
+        public let weight: Int
+    }
+
+    public static let slices: [Slice] = [
+        Slice(chips: 100, weight: 13),
+        Slice(chips: 50, weight: 20),
+        Slice(chips: 300, weight: 15),
+        Slice(chips: 100, weight: 12),
+        Slice(chips: 500, weight: 12),
+        Slice(chips: 200, weight: 20),
+        Slice(chips: 1000, weight: 2),
+        Slice(chips: 750, weight: 6),
+    ]
+
+    /// Ağırlığa göre dilim seçer.
+    public static func pick<R: RandomNumberGenerator>(using rng: inout R) -> Int {
+        var roll = Int.random(in: 0..<slices.reduce(0) { $0 + $1.weight }, using: &rng)
+        for (index, slice) in slices.enumerated() {
+            if roll < slice.weight { return index }
+            roll -= slice.weight
+        }
+        return 0
+    }
+}
+
+/// `POST /me/spin` yanıtı: hangi dilim, kaç çip, güncel profil.
+public struct SpinResult: Codable, Sendable, Equatable {
+    public var slice: Int
+    public var chips: Int
+    public var profile: PlayerProfile
+
+    public init(slice: Int, chips: Int, profile: PlayerProfile) {
+        self.slice = slice
+        self.chips = chips
+        self.profile = profile
+    }
+}
+
 /// Arkadaş masasında masa sahibinin seçebileceği el sayısı.
 public enum TableHands {
     public static let range = 1...10
@@ -110,6 +154,8 @@ public struct PublicProfile: Codable, Sendable, Equatable {
 public struct PlayerProfile: Codable, Sendable, Equatable {
     /// Hesap kimliği (UUID metni); App Store satın alımlarında hesabı göstermek için (`appAccountToken`).
     public var id: String?
+    /// Bugünün şans çarkı çevrilebilir mi?
+    public var spinAvailable: Bool
     public var name: String
     /// `AvatarStyle` sırası (renk).
     public var avatar: Int
@@ -127,7 +173,9 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
     public var equipped: [String: Int]
 
     public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
-                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:], id: String? = nil) {
+                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:], id: String? = nil,
+                spinAvailable: Bool = false) {
+        self.spinAvailable = spinAvailable
         self.id = id
         self.owned = owned
         self.equipped = equipped

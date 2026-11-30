@@ -246,6 +246,17 @@ final class Account {
             .map { profile = $0 }
     }
 
+    /// Günlük şans çarkını çevirir; sonucu (dilim ve çip) döner.
+    func spin() async -> SpinResult? {
+        guard let result = await request({ try await self.call("POST", "me/spin", as: SpinResult.self) }) else { return nil }
+        return result
+    }
+
+    /// Çark durduktan sonra çipi profile işler.
+    func apply(_ spin: SpinResult) {
+        profile = spin.profile
+    }
+
     func claimDaily() async {
         await request { try await self.call("POST", "me/daily", as: PlayerProfile.self) }
             .map { profile = $0 }

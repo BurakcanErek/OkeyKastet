@@ -38,7 +38,7 @@ struct ChatView: View {
             .frame(maxHeight: 330)
             .background(
                 RoundedRectangle(cornerRadius: 22)
-                    .fill(LinearGradient(colors: [Color(hex: 0x4E3119), Color(hex: 0x352011)],
+                    .fill(LinearGradient(colors: [Theme.woodPanel, Theme.wood],
                                          startPoint: .top, endPoint: .bottom))
             )
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.woodEdge.opacity(0.6), lineWidth: 1))
@@ -68,7 +68,7 @@ struct ChatView: View {
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(friend.online ? Color(hex: 0x5FD17A) : Theme.muted.opacity(0.5))
                         .frame(width: 9, height: 9)
-                        .overlay(Circle().strokeBorder(Color(hex: 0x4E3119), lineWidth: 2))
+                        .overlay(Circle().strokeBorder(Theme.woodPanel, lineWidth: 2))
                 }
             VStack(alignment: .leading, spacing: 0) {
                 Text(friend.name).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Theme.cream)

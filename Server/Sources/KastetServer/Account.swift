@@ -20,6 +20,8 @@ final class Player: Model, @unchecked Sendable {
     @Field(key: "games") var games: Int
     @Field(key: "wins") var wins: Int
     @OptionalField(key: "last_daily") var lastDaily: Date?
+    /// Şans çarkının en son çevrildiği an (günde bir).
+    @OptionalField(key: "last_spin") var lastSpin: Date?
     /// Arkadaşların bu oyuncuyu eklediği kod (ilk istekte üretilir).
     @OptionalField(key: "friend_code") var friendCode: String?
     /// Uygulamada en son görüldüğü an (arkadaş listesinde "çevrimiçi").
@@ -50,7 +52,8 @@ final class Player: Model, @unchecked Sendable {
     var profile: PlayerProfile {
         PlayerProfile(name: name, avatar: avatar, chips: chips, rating: rating, games: games, wins: wins,
                       dailyAvailable: Self.dailyAvailable(lastDaily), isGuest: appleSubject == nil,
-                      owned: owned, equipped: equipped, id: id?.uuidString)
+                      owned: owned, equipped: equipped, id: id?.uuidString,
+                      spinAvailable: Self.dailyAvailable(lastSpin))
     }
 
     /// Masadaki diğer oyuncuların gördüğü profil.
@@ -133,6 +136,17 @@ struct CreatePlayers: AsyncMigration {
     }
 }
 
+/// Şans çarkı: son çevirme zamanı.
+struct AddLastSpin: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        try await database.schema(Player.schema).field("last_spin", .datetime).update()
+    }
+
+    func revert(on database: Database) async throws {
+        try await database.schema(Player.schema).deleteField("last_spin").update()
+    }
+}
+
 /// Mağaza: sahip olunan ve kullanılan ürünler (ıstaka, masa, taş).
 struct AddShopItems: AsyncMigration {
     func prepare(on database: Database) async throws {
@@ -197,6 +211,7 @@ struct AccountRoutes: RouteCollection {
         me.get(use: profile)
         me.patch(use: update)
         me.post("daily", use: daily)
+        me.post("spin", use: spin)
         me.post("delete", use: delete)
         routes.grouped("shop").post("buy", use: buy)
     }
@@ -325,6 +340,28 @@ extension AccountRoutes {
         }
     }
 }
+
+extension AccountRoutes {
+    /// Günlük şans çarkı: dilimi sunucu seçer, çip eklenir. Türkiye saatine göre günde bir.
+    func spin(req: Request) async throws -> SpinResult {
+        let id = try await req.player().requireID()
+        return try await req.db.transaction { db in
+            guard let player = try await Player.find(id, on: db) else { throw Abort(.unauthorized) }
+            guard Player.dailyAvailable(player.lastSpin) else {
+                throw Abort(.conflict, reason: "Bugün çarkı çevirdin; yarın yine gel.")
+            }
+            var rng = SystemRandomNumberGenerator()
+            let slice = LuckyWheel.pick(using: &rng)
+            let chips = LuckyWheel.slices[slice].chips
+            player.chips += chips
+            player.lastSpin = .now
+            try await player.save(on: db)
+            return SpinResult(slice: slice, chips: chips, profile: player.profile)
+        }
+    }
+}
+
+extension SpinResult: Content {}
 
 extension Request {
     /// Bearer anahtarının sahibi; yoksa 401.
