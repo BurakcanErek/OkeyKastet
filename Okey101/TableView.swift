@@ -310,6 +310,7 @@ struct TableView: View {
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
+    static let roomyMeldTileSize: CGFloat = 0.85
     static let minMeldTileSize: CGFloat = 0.4
 
     /// Masadaki perlerin alana sığdığı en büyük taş ölçeği (FlowLayout'un dizişini tahmin eder).
@@ -326,7 +327,8 @@ struct TableView: View {
         }
         let counts = model.draft.map(\.tiles.count)
         let showsNewZone = model.isMyTurn && model.draft.count < KastetGame.seriesAreas
-        var size = Self.maxMeldTileSize
+        // Masa alanı genişse (iPad) taşlar ıstakadakilere yakın büyüklüğe kadar büyüyebilir.
+        var size = area.height > 300 ? Self.roomyMeldTileSize : Self.maxMeldTileSize
         while size > Self.minMeldTileSize {
             let spacing = 10 * size / Self.maxMeldTileSize
             var items = counts.map { CGSize(width: CGFloat($0) * (34 * size + 2) - 2 + 8, height: 48 * size + 8) }
