@@ -60,6 +60,58 @@ final class Account {
         }
     }
 
+    /// Misafir hesabını Apple kimliğine bağlar; çipler ve ıstakalar korunur.
+    func linkApple(_ result: Result<ASAuthorization, Error>) async {
+        guard let identity = appleIdentity(result) else { return }
+        guard let response = await request({
+            try await self.call("POST", "auth/link", body: AuthRequest(credential: identity, name: nil), as: AuthResponse.self)
+        }) else { return }
+        Keychain.write(response.token, for: Keychain.sessionKey)
+        // Misafir anahtarı artık bu hesabı açmaz; bir dahaki misafir girişi yeni hesap açar.
+        Keychain.delete(Keychain.guestKey)
+        token = response.token
+        profile = response.profile
+    }
+
+    /// Hesabı kalıcı olarak siler. Apple hesabında yeni bir Apple onayı gerekir (Apple'daki bağ da kaldırılır).
+    /// Başarılıysa true döner.
+    func deleteAccount(_ apple: Result<ASAuthorization, Error>?) async -> Bool {
+        var code: String?
+        if let apple {
+            guard case let .success(authorization) = apple,
+                  let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let data = credential.authorizationCode else {
+                if case let .failure(failure) = apple, (failure as? ASAuthorizationError)?.code == .canceled { return false }
+                error = "Apple onayı alınamadı."
+                return false
+            }
+            code = String(data: data, encoding: .utf8)
+        }
+        guard await request({
+            try await self.call("POST", "me/delete", body: AccountDeletion(appleCode: code), as: Nothing.self)
+        }) != nil else { return false }
+        signOut()
+        Keychain.delete(Keychain.guestKey)
+        return true
+    }
+
+    private func appleIdentity(_ result: Result<ASAuthorization, Error>) -> String? {
+        switch result {
+        case let .success(authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let data = credential.identityToken, let identity = String(data: data, encoding: .utf8) else {
+                error = "Apple girişi tamamlanamadı."
+                return nil
+            }
+            return identity
+        case let .failure(failure):
+            if (failure as? ASAuthorizationError)?.code != .canceled {
+                error = "Apple girişi tamamlanamadı."
+            }
+            return nil
+        }
+    }
+
     /// Çıkış: oturum silinir. Misafir anahtarı kalır, misafir girişi aynı hesaba döner.
     func signOut() {
         Keychain.delete(Keychain.sessionKey)
@@ -117,6 +169,9 @@ final class Account {
 
     private struct Unauthorized: Error {}
 
+    /// Gövdesi olmayan yanıt (204).
+    private struct Nothing: Decodable {}
+
     @discardableResult
     private func request<T>(_ work: @escaping () async throws -> T) async -> T? {
         isBusy = true
@@ -151,8 +206,12 @@ final class Account {
         guard (200..<300).contains(status) else {
             throw (try? JSONDecoder().decode(ServerError.self, from: data)) ?? ServerError(reason: "Sunucu hatası (\(status)).")
         }
+        if let nothing = Nothing() as? T { return nothing }
         return try JSONDecoder().decode(T.self, from: data)
     }
+
+    /// Sunucunun gizlilik politikası sayfası.
+    static var privacyURL: URL { baseURL.appending(path: "gizlilik") }
 
     /// WebSocket adresinden HTTP adresi: ws://h:p/ws → http://h:p
     static var baseURL: URL {

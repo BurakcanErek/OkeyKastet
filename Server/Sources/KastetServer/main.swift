@@ -23,6 +23,7 @@ app.migrations.add(CreatePlayers())
 app.migrations.add(AddRacks())
 try await app.autoMigrate()
 app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
+try await AppleAccount.configure(app)
 
 let ledger = Ledger(database: { app.db })
 let rooms = Rooms(ledger: ledger)
@@ -30,6 +31,7 @@ let services = Services(rooms: rooms, matchmaker: Matchmaker(rooms: rooms, ledge
 
 app.get("health") { _ in "ok" }
 try app.register(collection: AccountRoutes())
+try app.register(collection: LegalRoutes())
 app.webSocket("ws") { _, socket in
     Client(socket: socket, services: services).attach()
 }

@@ -150,10 +150,12 @@ struct AccountRoutes: RouteCollection {
         let auth = routes.grouped("auth")
         auth.post("guest", use: guest)
         auth.post("apple", use: apple)
+        auth.post("link", use: link)
         let me = routes.grouped("me")
         me.get(use: profile)
         me.patch(use: update)
         me.post("daily", use: daily)
+        me.post("delete", use: delete)
         routes.grouped("shop").post("buy", use: buy)
     }
 
@@ -172,14 +174,7 @@ struct AccountRoutes: RouteCollection {
 
     func apple(req: Request) async throws -> AuthResponse {
         let body = try req.content.decode(AuthRequest.self)
-        let identity: AppleIdentityToken
-        do {
-            identity = try await req.jwt.apple.verify(body.credential, applicationIdentifier: Self.bundleID)
-        } catch {
-            req.logger.warning("Apple girişi doğrulanamadı: \(error)")
-            throw Abort(.unauthorized, reason: "Apple girişi doğrulanamadı.")
-        }
-        let subject = identity.subject.value
+        let subject = try await verifyApple(body.credential, on: req)
         let player = try await Player.query(on: req.db).filter(\.$appleSubject == subject).first()
             ?? {
                 let created = Player(name: Player.cleanName(body.name) ?? "Oyuncu")
@@ -187,6 +182,41 @@ struct AccountRoutes: RouteCollection {
                 return created
             }()
         return try await player.signIn(on: req.db)
+    }
+
+    /// Misafir hesabını Apple kimliğine bağlar: çipler, reyting ve ıstakalar korunur,
+    /// hesap artık Apple ile her cihazdan açılır.
+    func link(req: Request) async throws -> AuthResponse {
+        let player = try await req.player()
+        guard player.appleSubject == nil else { throw Abort(.conflict, reason: "Hesabın zaten Apple'a bağlı.") }
+        let body = try req.content.decode(AuthRequest.self)
+        let subject = try await verifyApple(body.credential, on: req)
+        if try await Player.query(on: req.db).filter(\.$appleSubject == subject).first() != nil {
+            throw Abort(.conflict, reason: "Bu Apple kimliği başka bir hesapta kullanılıyor. O hesaba Apple ile giriş yapabilirsin.")
+        }
+        player.appleSubject = subject
+        player.guestSecretHash = nil
+        return try await player.signIn(on: req.db)
+    }
+
+    /// Hesabı ve tüm verisini siler; Apple hesabıysa Apple'daki bağı da kaldırır.
+    func delete(req: Request) async throws -> HTTPStatus {
+        let player = try await req.player()
+        let body = try? req.content.decode(AccountDeletion.self)
+        if let subject = player.appleSubject, let code = body?.appleCode {
+            await AppleAccount.revoke(code: code, subject: subject, on: req)
+        }
+        try await player.delete(on: req.db)
+        return .noContent
+    }
+
+    private func verifyApple(_ credential: String, on req: Request) async throws -> String {
+        do {
+            return try await req.jwt.apple.verify(credential, applicationIdentifier: Self.bundleID).subject.value
+        } catch {
+            req.logger.warning("Apple girişi doğrulanamadı: \(error)")
+            throw Abort(.unauthorized, reason: "Apple girişi doğrulanamadı.")
+        }
     }
 
     func profile(req: Request) async throws -> PlayerProfile {

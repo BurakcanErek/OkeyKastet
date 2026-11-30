@@ -107,6 +107,16 @@ public struct AuthRequest: Codable, Sendable {
     }
 }
 
+/// Hesap silme isteği (HTTP `POST /me/delete`). Apple hesabında, Apple'daki bağın da
+/// kaldırılması için yeni bir Apple girişinden gelen yetki kodu (authorization code) gönderilir.
+public struct AccountDeletion: Codable, Sendable {
+    public var appleCode: String?
+
+    public init(appleCode: String?) {
+        self.appleCode = appleCode
+    }
+}
+
 public struct AuthResponse: Codable, Sendable {
     /// Oturum anahtarı: HTTP'de `Authorization: Bearer`, WebSocket'te `auth` mesajıyla gönderilir.
     public var token: String

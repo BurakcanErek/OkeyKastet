@@ -16,6 +16,7 @@ struct OnlineView: View {
     @State private var editsProfile = false
     @State private var joinsByCode = false
     @State private var showsShop = false
+    @State private var confirmsDelete = false
     /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
     @State private var pendingPurchase: Int?
     @FocusState private var editsName: Bool
@@ -182,8 +183,11 @@ struct OnlineView: View {
             }
             .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
             .frame(width: 280)
-            Text("Misafir hesabı bu telefona bağlıdır; uygulama silinirse çiplerin de silinir.")
+            Text("Misafir hesabı bu telefona bağlıdır; sonradan profilinden Apple'a bağlayabilirsin.")
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted.opacity(0.8))
+            Link("Gizlilik politikası", destination: Account.privacyURL)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
         }
         .disabled(account.isBusy)
@@ -469,13 +473,30 @@ struct OnlineView: View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
                 .onTapGesture { closeEditor() }
-            VStack(spacing: 14) {
-                Text("Profil").font(Theme.display(22)).foregroundStyle(Theme.brass)
-                HStack(spacing: 14) {
-                    Avatar(name: nameDraft.isEmpty ? profile.name : nameDraft, size: 60, style: profile.avatar)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Ad").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
-                        TextField("", text: $nameDraft)
+            Group {
+                if confirmsDelete {
+                    deleteConfirm(profile)
+                } else {
+                    editorContent(profile)
+                }
+            }
+            .padding(20)
+            .frame(width: 540)
+            .woodPanel(cornerRadius: 18)
+            .disabled(account.isBusy)
+            .overlay { if account.isBusy { ProgressView().tint(Theme.brass) } }
+        }
+    }
+
+    private func editorContent(_ profile: PlayerProfile) -> some View {
+        VStack(spacing: 14) {
+            Text("Profil").font(Theme.display(22)).foregroundStyle(Theme.brass)
+            HStack(alignment: .top, spacing: 20) {
+                // Sol: ad ve renk.
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        Avatar(name: nameDraft.isEmpty ? profile.name : nameDraft, size: 52, style: profile.avatar)
+                        TextField("", text: $nameDraft, prompt: Text("Adın").foregroundStyle(Theme.muted.opacity(0.5)))
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.cream)
                             .focused($editsName)
@@ -486,40 +507,130 @@ struct OnlineView: View {
                             .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
                     }
-                }
-                HStack(spacing: 10) {
-                    ForEach(Avatar.styles.indices, id: \.self) { style in
-                        Button {
-                            Task { await account.update(avatar: style) }
-                        } label: {
-                            Circle().fill(Avatar.styles[style])
-                                .frame(width: 26, height: 26)
-                                .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: profile.avatar == style ? 2.5 : 0).padding(-3))
+                    HStack(spacing: 9) {
+                        ForEach(Avatar.styles.indices, id: \.self) { style in
+                            Button {
+                                Task { await account.update(avatar: style) }
+                            } label: {
+                                Circle().fill(Avatar.styles[style])
+                                    .frame(width: 24, height: 24)
+                                    .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: profile.avatar == style ? 2.5 : 0).padding(-3))
+                            }
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Sağ: hesap.
+                VStack(alignment: .leading, spacing: 8) {
+                    if profile.isGuest {
+                        Text("Misafir hesabın bu telefona bağlı. Apple'a bağla, çiplerin ve ıstakaların kaybolmasın.")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        SignInWithAppleButton(.continue) { request in
+                            request.requestedScopes = []
+                        } onCompletion: { result in
+                            Task {
+                                await account.linkApple(result)
+                                session.authToken = account.token
+                            }
+                        }
+                        .signInWithAppleButtonStyle(.white)
+                        .frame(height: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    } else {
+                        Label("Apple hesabına bağlı", systemImage: "apple.logo")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.cream)
+                        Text("Bu hesaba her cihazdan Apple ile girebilirsin.")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                    }
+                    HStack(spacing: 14) {
+                        textButton("Çıkış yap") {
+                            closeEditor()
+                            account.signOut()
+                            session.authToken = nil
+                        }
+                        textButton("Hesabımı sil", color: Color(hex: 0xF08A7E)) {
+                            withAnimation(.snappy(duration: 0.2)) { confirmsDelete = true }
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(width: 220, alignment: .leading)
+            }
+            HStack(spacing: 14) {
+                Link("Gizlilik politikası", destination: Account.privacyURL)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.muted)
+                Spacer()
                 Button("Tamam", action: closeEditor)
-                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 42))
-                Button {
-                    closeEditor()
-                    account.signOut()
-                    session.authToken = nil
-                } label: {
-                    Text(profile.isGuest ? "Misafir hesabından çık" : "Hesaptan çık")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.muted)
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 40))
+                    .frame(width: 140)
+            }
+        }
+    }
+
+    private func deleteConfirm(_ profile: PlayerProfile) -> some View {
+        VStack(spacing: 14) {
+            Text("Hesabın silinsin mi?").font(Theme.display(22)).foregroundStyle(Color(hex: 0xF08A7E))
+            Text("\(profile.chips.formatted()) çipin, reytingin, istatistiklerin ve ıstakaların kalıcı olarak silinir. Bu işlem geri alınamaz.")
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cream)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Button("Vazgeç") { withAnimation(.snappy(duration: 0.2)) { confirmsDelete = false } }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                if profile.isGuest {
+                    Button {
+                        Task { await deleteAccount(nil) }
+                    } label: {
+                        Text("Kalıcı olarak sil")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).frame(height: 42)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xB0412F)))
+                    }
+                } else {
+                    // Apple, hesap silinince giriş bağının da kaldırılmasını ister; bunun için yeni bir onay gerekir.
+                    SignInWithAppleButton(.continue) { request in
+                        request.requestedScopes = []
+                    } onCompletion: { result in
+                        Task { await deleteAccount(result) }
+                    }
+                    .signInWithAppleButtonStyle(.white)
+                    .frame(height: 42)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
-            .padding(20)
-            .frame(width: 340)
-            .woodPanel(cornerRadius: 18)
-            .disabled(account.isBusy)
+            if !profile.isGuest {
+                Text("Silmeyi onaylamak için Apple ile devam et.")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(maxWidth: 420)
+    }
+
+    private func deleteAccount(_ apple: Result<ASAuthorization, Error>?) async {
+        guard await account.deleteAccount(apple) else { return }
+        session.authToken = nil
+        confirmsDelete = false
+        withAnimation(.snappy(duration: 0.25)) { editsProfile = false }
+    }
+
+    private func textButton(_ title: String, color: Color = Theme.muted, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+                .underline()
         }
     }
 
     private func closeEditor() {
         saveName()
         editsName = false
+        confirmsDelete = false
         withAnimation(.snappy(duration: 0.25)) { editsProfile = false }
     }
 
