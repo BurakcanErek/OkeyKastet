@@ -59,15 +59,15 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
     public var dailyAvailable: Bool
     /// Misafir hesabı (telefona bağlı; uygulama silinirse kaybolur).
     public var isGuest: Bool
-    /// Sahip olunan ıstakalar (`Shop.racks` kimlikleri); varsayılan ıstaka (0) hep vardır.
-    public var racks: [Int]
-    /// Kullanılan ıstaka.
-    public var rack: Int
+    /// Satın alınan ya da kazanılan ürünler (`ShopItem.id`, ör. "rack.4"). Ücretsiz ürünler listede olmasa da sahiplidir.
+    public var owned: [String]
+    /// Her türde kullanılan ürün: `ShopKind.rawValue` → sıra. Yoksa 0 (varsayılan).
+    public var equipped: [String: Int]
 
     public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
-                dailyAvailable: Bool, isGuest: Bool, racks: [Int] = [0], rack: Int = 0) {
-        self.racks = racks
-        self.rack = rack
+                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:]) {
+        self.owned = owned
+        self.equipped = equipped
         self.name = name
         self.avatar = avatar
         self.chips = chips
@@ -76,6 +76,16 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
         self.wins = wins
         self.dailyAvailable = dailyAvailable
         self.isGuest = isGuest
+    }
+}
+
+extension PlayerProfile {
+    public func owns(_ item: ShopItem) -> Bool {
+        item.isDefault || owned.contains(item.id)
+    }
+
+    public func equipped(_ kind: ShopKind) -> Int {
+        equipped[kind.rawValue] ?? 0
     }
 }
 
@@ -132,46 +142,110 @@ public struct AuthResponse: Codable, Sendable {
 public struct ProfileUpdate: Codable, Sendable {
     public var name: String?
     public var avatar: Int?
-    /// Kullanılacak ıstaka (sahip olunmalı).
-    public var rack: Int?
+    /// Kullanılacak ürün (sahip olunmalı).
+    public var equip: ShopRef?
 
-    public init(name: String? = nil, avatar: Int? = nil, rack: Int? = nil) {
+    public init(name: String? = nil, avatar: Int? = nil, equip: ShopRef? = nil) {
         self.name = name
         self.avatar = avatar
-        self.rack = rack
+        self.equip = equip
     }
 }
 
-/// Mağazadan satın alma isteği (HTTP `POST /shop/buy`).
-public struct Purchase: Codable, Sendable {
-    public var rack: Int
+/// Mağaza ürün türleri.
+public enum ShopKind: String, Codable, Sendable, CaseIterable {
+    case rack
+    case table
+    case tiles
+}
 
-    public init(rack: Int) {
-        self.rack = rack
+/// Bir ürünü gösterir: satın alma (`POST /shop/buy`) ve kullanma (`PATCH /me`) isteklerinde.
+public struct ShopRef: Codable, Sendable, Equatable {
+    public var kind: ShopKind
+    public var index: Int
+
+    public init(kind: ShopKind, index: Int) {
+        self.kind = kind
+        self.index = index
     }
 }
 
-/// Mağazada çiple satılan bir ıstaka. Görünüşü uygulamada, kimliğe göre çizilir.
-public struct RackItem: Sendable, Identifiable, Equatable {
-    public let id: Int
+/// Satılmayan, başarıyla açılan ürünlerin koşulu. Bir kez açılan ürün kalıcıdır.
+public enum Unlock: Sendable, Equatable {
+    /// Reyting bu değere ulaşınca.
+    case rating(Int)
+    /// Bu kadar hızlı maç kazanınca.
+    case wins(Int)
+
+    public func isMet(rating: Int, wins: Int) -> Bool {
+        switch self {
+        case let .rating(target): rating >= target
+        case let .wins(target): wins >= target
+        }
+    }
+}
+
+/// Mağazada bir ürün. Görünüşü uygulamada, tür ve sıraya göre çizilir.
+public struct ShopItem: Sendable, Identifiable, Equatable {
+    public let kind: ShopKind
+    public let index: Int
     public let name: String
+    /// Çip fiyatı; kazanılan ürünlerde 0.
     public let price: Int
+    public let unlock: Unlock?
+
+    init(_ kind: ShopKind, _ index: Int, _ name: String, price: Int = 0, unlock: Unlock? = nil) {
+        self.kind = kind
+        self.index = index
+        self.name = name
+        self.price = price
+        self.unlock = unlock
+    }
+
+    public var id: String { "\(kind.rawValue).\(index)" }
+    public var ref: ShopRef { ShopRef(kind: kind, index: index) }
+    /// Herkeste olan varsayılan ürün.
+    public var isDefault: Bool { index == 0 }
 }
 
-/// Mağaza kataloğu (fiyatları sunucu uygular).
+/// Mağaza kataloğu (fiyatları ve koşulları sunucu uygular).
 public enum Shop {
-    public static let racks: [RackItem] = [
-        RackItem(id: 0, name: "Ceviz", price: 0),
-        RackItem(id: 1, name: "Akçaağaç", price: 1_500),
-        RackItem(id: 2, name: "Maun", price: 2_000),
-        RackItem(id: 3, name: "Abanoz", price: 3_000),
-        RackItem(id: 4, name: "Zümrüt", price: 5_000),
-        RackItem(id: 5, name: "Sedef kakma", price: 7_500),
-        RackItem(id: 6, name: "Altın varak", price: 12_000),
+    public static let items: [ShopItem] = [
+        ShopItem(.rack, 0, "Ceviz"),
+        ShopItem(.rack, 1, "Akçaağaç", price: 1_500),
+        ShopItem(.rack, 2, "Maun", price: 2_000),
+        ShopItem(.rack, 3, "Abanoz", price: 3_000),
+        ShopItem(.rack, 4, "Zümrüt", price: 5_000),
+        ShopItem(.rack, 5, "Sedef kakma", price: 7_500),
+        ShopItem(.rack, 6, "Altın varak", price: 12_000),
+        ShopItem(.rack, 7, "Fildişi", price: 25_000),
+        ShopItem(.rack, 8, "Kristal", price: 40_000),
+        ShopItem(.rack, 9, "Elmas işlemeli", price: 75_000),
+        ShopItem(.rack, 10, "Usta", unlock: .rating(1_400)),
+        ShopItem(.rack, 11, "Yüzbaşı", unlock: .wins(100)),
+
+        ShopItem(.table, 0, "Klasik yeşil"),
+        ShopItem(.table, 1, "Lacivert", price: 2_000),
+        ShopItem(.table, 2, "Bordo", price: 3_000),
+        ShopItem(.table, 3, "Turkuaz", price: 4_000),
+        ShopItem(.table, 4, "Gece", price: 6_000),
+        ShopItem(.table, 5, "Kraliyet moru", price: 20_000),
+        ShopItem(.table, 6, "Şampiyon", unlock: .wins(50)),
+
+        ShopItem(.tiles, 0, "Klasik"),
+        ShopItem(.tiles, 1, "Porselen", price: 2_500),
+        ShopItem(.tiles, 2, "Yeşim", price: 4_000),
+        ShopItem(.tiles, 3, "Mermer", price: 6_000),
+        ShopItem(.tiles, 4, "Kehribar", price: 10_000),
+        ShopItem(.tiles, 5, "Altın kenar", price: 30_000),
     ]
 
-    public static func rack(_ id: Int) -> RackItem? {
-        racks.first { $0.id == id }
+    public static func items(_ kind: ShopKind) -> [ShopItem] {
+        items.filter { $0.kind == kind }
+    }
+
+    public static func item(_ ref: ShopRef) -> ShopItem? {
+        items.first { $0.kind == ref.kind && $0.index == ref.index }
     }
 }
 

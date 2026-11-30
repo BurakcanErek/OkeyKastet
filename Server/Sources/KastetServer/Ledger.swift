@@ -49,6 +49,7 @@ struct Ledger: Sendable {
                     row.rating = max(100, row.rating + changes[index])
                     row.games += 1
                     if places[index] == 1 { row.wins += 1 }
+                    row.grantUnlocks()
                     try await row.save(on: db)
                     results[entry.seat] = MatchResult(chips: payouts[index] - Chips.stake, rating: changes[index],
                                                       place: places[index], profile: row.profile)

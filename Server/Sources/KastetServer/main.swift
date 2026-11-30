@@ -20,7 +20,7 @@ if let url = Environment.get("DATABASE_URL") {
     app.databases.use(.sqlite(.file(Environment.get("SQLITE_PATH") ?? "kastet.sqlite")), as: .sqlite)
 }
 app.migrations.add(CreatePlayers())
-app.migrations.add(AddRacks())
+app.migrations.add(AddShopItems())
 try await app.autoMigrate()
 app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
 try await AppleAccount.configure(app)

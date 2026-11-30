@@ -17,8 +17,9 @@ struct OnlineView: View {
     @State private var joinsByCode = false
     @State private var showsShop = false
     @State private var confirmsDelete = false
+    @State private var shopKind = ShopKind.rack
     /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
-    @State private var pendingPurchase: Int?
+    @State private var pendingPurchase: String?
     @FocusState private var editsName: Bool
     @FocusState private var editsCode: Bool
 
@@ -387,11 +388,18 @@ struct OnlineView: View {
 
     private func shop(_ profile: PlayerProfile) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Istakalar").font(Theme.display(20)).foregroundStyle(Theme.brassLight)
-                    Text("Aldığın ıstaka hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            HStack(spacing: 8) {
+                ForEach(ShopKind.allCases, id: \.self) { kind in
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            shopKind = kind
+                            pendingPurchase = nil
+                        }
+                    } label: {
+                        Label(kind.title, systemImage: kind.icon)
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: shopKind == kind ? .brass : .wood, height: 34))
+                    .frame(width: 124)
                 }
                 Spacer()
                 HStack(spacing: 6) {
@@ -407,12 +415,15 @@ struct OnlineView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(Shop.racks) { item in
+                    ForEach(Shop.items(shopKind)) { item in
                         shopCard(item, profile)
                     }
                 }
                 .padding(.vertical, 2)
             }
+            .id(shopKind)
+            Text("Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -420,14 +431,32 @@ struct OnlineView: View {
         .disabled(account.isBusy)
     }
 
-    private func shopCard(_ item: RackItem, _ profile: PlayerProfile) -> some View {
-        let equipped = profile.rack == item.id
-        let owned = profile.racks.contains(item.id)
+    @ViewBuilder private func shopPreview(_ item: ShopItem) -> some View {
+        switch item.kind {
+        case .rack: RackPreview(skin: RackSkin.skin(item.index))
+        case .table: TablePreview(skin: TableSkin.skin(item.index))
+        case .tiles: TilesPreview(skin: TileSkin.skin(item.index))
+        }
+    }
+
+    private func shopCard(_ item: ShopItem, _ profile: PlayerProfile) -> some View {
+        let equipped = profile.equipped(item.kind) == item.index
+        let owned = profile.owns(item)
         let affordable = profile.chips >= item.price
         let confirming = pendingPurchase == item.id
         return VStack(spacing: 10) {
-            RackPreview(skin: RackSkin.skin(item.id))
+            shopPreview(item)
                 .frame(height: 70)
+                .overlay(alignment: .topTrailing) {
+                    if item.unlock != nil {
+                        Image(systemName: owned ? "rosette" : "lock.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.wood)
+                            .padding(5)
+                            .background(Circle().fill(Theme.brass))
+                            .offset(x: 6, y: -6)
+                    }
+                }
             Text(item.name)
                 .font(.system(size: 15, weight: .heavy, design: .rounded))
                 .foregroundStyle(Theme.cream)
@@ -438,13 +467,23 @@ struct OnlineView: View {
                         .foregroundStyle(Theme.brass)
                         .frame(height: 38)
                 } else if owned {
-                    Button("Kullan") { Task { await account.update(rack: item.id) } }
+                    Button("Kullan") { Task { await account.update(equip: item.ref) } }
                         .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 38))
+                } else if let unlock = item.unlock {
+                    VStack(spacing: 1) {
+                        Text(unlock.goal)
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Theme.brass)
+                        Text(unlock.progress(profile))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .frame(height: 38)
                 } else {
                     Button {
                         if confirming {
                             pendingPurchase = nil
-                            Task { await account.buy(rack: item.id) }
+                            Task { await account.buy(item) }
                         } else {
                             withAnimation(.snappy(duration: 0.2)) { pendingPurchase = item.id }
                         }
@@ -798,5 +837,40 @@ private struct DailyCountdown: View {
         calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!
         return calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0),
                                  matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
+    }
+}
+
+private extension ShopKind {
+    var title: String {
+        switch self {
+        case .rack: "Istakalar"
+        case .table: "Masalar"
+        case .tiles: "Taşlar"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .rack: "rectangle.split.3x1.fill"
+        case .table: "square.fill"
+        case .tiles: "square.stack.fill"
+        }
+    }
+}
+
+private extension Unlock {
+    /// Kartta görünen koşul.
+    var goal: String {
+        switch self {
+        case let .rating(target): "\(target.formatted()) reytingde açılır"
+        case let .wins(target): "\(target) galibiyette açılır"
+        }
+    }
+
+    func progress(_ profile: PlayerProfile) -> String {
+        switch self {
+        case .rating: "Şu an \(profile.rating.formatted())"
+        case let .wins(target): "\(min(profile.wins, target)) / \(target)"
+        }
     }
 }

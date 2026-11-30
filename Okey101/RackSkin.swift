@@ -12,6 +12,8 @@ struct RackSkin {
         case pearl
         /// Kazınmış altın varak.
         case gold
+        /// Buzlu kristal: yarı saydam, ışık kırılmalı.
+        case glass
     }
 
     let base: Color
@@ -46,6 +48,21 @@ struct RackSkin {
         case 6:
             RackSkin(base: Color(hex: 0xC8A24A), light: Color(hex: 0xF3D99A), dark: Color(hex: 0x9C7A2E),
                      finish: .gold, corner: 14, ledge: Color(hex: 0x7A5C1E))
+        case 7:
+            RackSkin(base: Color(hex: 0xEDE3CF), light: Color(hex: 0xFBF6EC), dark: Color(hex: 0xD4C4A4),
+                     finish: .lacquer, trim: Color(hex: 0xC8A24A), corner: 14, ledge: Color(hex: 0xB59F78))
+        case 8:
+            RackSkin(base: Color(hex: 0x9CC9E0), light: Color(hex: 0xE6F5FC), dark: Color(hex: 0x6FA3C0),
+                     finish: .glass, trim: .white, corner: 16, ledge: Color(hex: 0x4F7F99))
+        case 9:
+            RackSkin(base: Color(hex: 0x1B2440), light: Color(hex: 0xFFFFFF), dark: Color(hex: 0xA9C7FF),
+                     finish: .pearl, trim: Color(hex: 0xD8DEE8), corner: 10, ledge: Color(hex: 0x0E1426))
+        case 10:
+            RackSkin(base: Color(hex: 0x8E1B1B), light: Color(hex: 0xB83A32), dark: Color(hex: 0x5C0E0E),
+                     finish: .lacquer, trim: Theme.brassLight, corner: 14, ledge: Color(hex: 0x3D0808))
+        case 11:
+            RackSkin(base: Color(hex: 0x1A2C5B), light: Color(hex: 0x2E4A8A), dark: Color(hex: 0x101C3B),
+                     finish: .lacquer, trim: Theme.brass, corner: 6, ledge: Color(hex: 0x0A1228))
         default:
             RackSkin(base: Theme.rackMid, light: Theme.rackLight, dark: Theme.rackDark,
                      finish: .grain, ledge: Theme.woodPanel)
@@ -85,6 +102,9 @@ struct RackBody: View {
         switch skin.finish {
         case .grain, .pearl:
             AnyShapeStyle(skin.base)
+        case .glass:
+            AnyShapeStyle(LinearGradient(colors: [skin.light.opacity(0.95), skin.base.opacity(0.9), skin.dark.opacity(0.95)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
         case .lacquer:
             AnyShapeStyle(LinearGradient(colors: [skin.light, skin.base, skin.dark], startPoint: .top, endPoint: .bottom))
         case .gold:
@@ -104,9 +124,23 @@ struct RackBody: View {
                     .frame(height: 18)
                 Spacer()
             }
+        case .glass:
+            // Kırılan ışık: çapraz parlak şeritler.
+            Canvas { context, size in
+                for (offset, width) in [(0.12, 26.0), (0.3, 8.0), (0.62, 34.0), (0.8, 10.0)] {
+                    var band = Path()
+                    let x = size.width * offset
+                    band.move(to: CGPoint(x: x, y: 0))
+                    band.addLine(to: CGPoint(x: x + width, y: 0))
+                    band.addLine(to: CGPoint(x: x + width - size.height * 0.6, y: size.height))
+                    band.addLine(to: CGPoint(x: x - size.height * 0.6, y: size.height))
+                    band.closeSubpath()
+                    context.fill(band, with: .color(.white.opacity(0.22)))
+                }
+            }
         case .pearl:
             ZStack {
-                Grain(light: Color(hex: 0x5A3A20), dark: Color(hex: 0x3B2414))
+                Grain(light: skin.base.mix(with: .white, by: 0.12), dark: skin.base.mix(with: .black, by: 0.2))
                 Canvas { context, size in
                     let step: CGFloat = 14
                     var row = 0

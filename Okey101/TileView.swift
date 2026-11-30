@@ -6,15 +6,18 @@ struct TileView: View {
     let context: OkeyContext
     var size: CGFloat = 1
     var selected = false
+    @Environment(\.tileSkin) private var skin
 
     var body: some View {
         let radius = 6 * size
         ZStack {
             RoundedRectangle(cornerRadius: radius)
-                .fill(Theme.tileEdge)
+                .fill(skin.edge)
                 .offset(y: 2.5 * size)
             RoundedRectangle(cornerRadius: radius)
-                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
+                .fill(skin.face)
+            if skin.veins { MarbleVeins().clipShape(RoundedRectangle(cornerRadius: radius)) }
+            if let rim = skin.rim { RoundedRectangle(cornerRadius: radius).strokeBorder(rim, lineWidth: 1.5 * size) }
             content
         }
         .frame(width: 34 * size, height: 48 * size)
@@ -67,14 +70,15 @@ struct TileView: View {
 /// Ortadaki deste: üst üste kapalı taşlar.
 struct TileBack: View {
     var size: CGFloat = 1
+    @Environment(\.tileSkin) private var skin
 
     var body: some View {
         let radius = 6 * size
         ZStack {
-            RoundedRectangle(cornerRadius: radius).fill(Theme.tileEdge).offset(x: 3 * size, y: 5 * size)
-            RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0xD8C8A4)).offset(x: 1.5 * size, y: 2.5 * size)
-            RoundedRectangle(cornerRadius: radius)
-                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
+            RoundedRectangle(cornerRadius: radius).fill(skin.edge).offset(x: 3 * size, y: 5 * size)
+            RoundedRectangle(cornerRadius: radius).fill(skin.bottom.mix(with: skin.edge, by: 0.4)).offset(x: 1.5 * size, y: 2.5 * size)
+            RoundedRectangle(cornerRadius: radius).fill(skin.face)
+            if let rim = skin.rim { RoundedRectangle(cornerRadius: radius).strokeBorder(rim, lineWidth: 1.5 * size) }
         }
         .frame(width: 34 * size, height: 48 * size)
         .shadow(color: .black.opacity(0.35), radius: 4 * size, y: 4 * size)

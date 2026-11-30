@@ -33,12 +33,6 @@ enum Theme {
     static func display(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
         .system(size: size, weight: weight, design: .rounded)
     }
-
-    /// Keçe masa: ortası açık, kenarları koyu.
-    static var felt: RadialGradient {
-        RadialGradient(colors: [feltCenter, feltMid, feltEdge], center: UnitPoint(x: 0.5, y: 0.45),
-                       startRadius: 20, endRadius: 520)
-    }
 }
 
 extension TileColor {
@@ -72,12 +66,14 @@ extension Color {
 /// Ahşap çerçeve içinde keçe masa; tüm ekranların zemini.
 struct FeltTable<Content: View>: View {
     @ViewBuilder var content: Content
+    /// Mağazadan seçilen masa keçesi.
+    @AppStorage(TableSkin.storageKey) private var style = 0
 
     var body: some View {
         ZStack {
             Theme.wood.ignoresSafeArea()
             RoundedRectangle(cornerRadius: 22)
-                .fill(Theme.felt)
+                .fill(TableSkin.skin(style).felt)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22)
                         .strokeBorder(Theme.woodFrameLine, lineWidth: 2)

@@ -8,7 +8,12 @@ import Security
 final class Account {
     private(set) var profile: PlayerProfile? {
         // Seçili ıstaka cihazda da tutulur: oyun ekranı ve çevrimdışı oyun oradan okur.
-        didSet { if let rack = profile?.rack { UserDefaults.standard.set(rack, forKey: RackSkin.storageKey) } }
+        didSet {
+            guard let profile else { return }
+            UserDefaults.standard.set(profile.equipped(.rack), forKey: RackSkin.storageKey)
+            UserDefaults.standard.set(profile.equipped(.table), forKey: TableSkin.storageKey)
+            UserDefaults.standard.set(profile.equipped(.tiles), forKey: TileSkin.storageKey)
+        }
     }
     /// Sunucuyla konuşulurken (giriş, kaydetme...).
     private(set) var isBusy = false
@@ -130,18 +135,18 @@ final class Account {
 
     // MARK: - Profil
 
-    func update(name: String? = nil, avatar: Int? = nil, rack: Int? = nil) async {
+    func update(name: String? = nil, avatar: Int? = nil, equip: ShopRef? = nil) async {
         await request {
-            try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar, rack: rack), as: PlayerProfile.self)
+            try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar, equip: equip), as: PlayerProfile.self)
         }
         .map { profile = $0 }
     }
 
     // MARK: - Mağaza
 
-    /// Istakayı çiple satın alır; alınan ıstaka hemen kullanılır.
-    func buy(rack: Int) async {
-        await request { try await self.call("POST", "shop/buy", body: Purchase(rack: rack), as: PlayerProfile.self) }
+    /// Ürünü çiple satın alır; alınan ürün hemen kullanılır.
+    func buy(_ item: ShopItem) async {
+        await request { try await self.call("POST", "shop/buy", body: item.ref, as: PlayerProfile.self) }
             .map { profile = $0 }
     }
 
