@@ -371,8 +371,20 @@ final class GameModel {
 
     /// İpucu: botun bu durumda yapacağı hamleyi taslağa yerleştirir (elden konan taşlar pirinç çerçeveli görünür).
     /// Oyuncu "Tamam" ile onaylar ya da "Geri al" ile vazgeçer. Hamle yoksa çek/pas önerir.
+    /// Çevrimiçi oyunda bir maçtaki ipucu hakkı (botlara karşı sınırsız).
+    static let onlineHintLimit = 3
+    /// Bu maçta kullanılan ipucu (yalnızca masaya taş koyan ipuçları sayılır).
+    private(set) var hintsUsed = 0
+    /// Kalan ipucu; botlara karşı nil (sınırsız).
+    var hintsLeft: Int? { isOnline ? max(0, Self.onlineHintLimit - hintsUsed) : nil }
+
     func showHint() {
         guard isMyTurn else { return }
+        if hintsLeft == 0 {
+            message = "Bu oyunda ipucu hakkın bitti."
+            emit([.error])
+            return
+        }
         if draftChanged { undoDraft() }
         var trial = game
         do {
@@ -389,11 +401,13 @@ final class GameModel {
             emit([.myTurn])
             return
         }
+        if isOnline { hintsUsed += 1 }
         for tile in played { takeFromRack(tile.id) }
         draft = trial.table.map { DraftMeld(id: newDraftID(), tiles: $0.tiles) }
         draftPairs = trial.pairs.dropFirst(game.pairs.count).map { DraftMeld(id: newDraftID(), tiles: $0.tiles) }
         movedTableTiles = true
-        message = "İpucu masada: \(played.count) taş. \"Tamam\" ile onayla ya da \"Geri al\"."
+        let left = hintsLeft.map { " Kalan ipucu: \($0)." } ?? ""
+        message = "İpucu masada: \(played.count) taş. \"Tamam\" ile onayla ya da \"Geri al\".\(left)"
         emit([.placed])
     }
 
@@ -423,9 +437,7 @@ final class GameModel {
             return
         }
         let tile = draft[source].tiles.first { $0.id == id }!
-        draft[source].tiles.removeAll { $0.id == id }
-        if let arranged = Meld.arrange(draft[source].tiles, in: game.context) { draft[source].tiles = arranged.tiles }
-        if draft[source].tiles.isEmpty { draft.remove(at: source) }
+        detach(id, fromMeldAt: source)
         insert(tile, into: meldID)
         movedTableTiles = true
         emit([.placed])
@@ -440,8 +452,7 @@ final class GameModel {
             return
         }
         if let index = draft.firstIndex(where: { $0.tiles.contains { $0.id == id } }) {
-            draft[index].tiles.removeAll { $0.id == id }
-            if draft[index].tiles.isEmpty { draft.remove(at: index) }
+            detach(id, fromMeldAt: index)
         }
         draftPairs = draftPairs.compactMap { pair in
             var pair = pair
@@ -488,6 +499,28 @@ final class GameModel {
 
     /// Bu turda elden konmuş taş mı (ıstakaya geri alınabilir)?
     func isPlacedThisTurn(_ id: Int) -> Bool { placedFromHand[id] != nil }
+
+    /// Taşı perden çıkarır. Serinin ortasından çıkan taş seriyi ikiye böler
+    /// (1-2-3-4-5-6-7'den 5 → 1-2-3-4 ve 6-7); aynı sayılı kümeler ve uçtan alınan taşlar bölmez.
+    private func detach(_ id: Int, fromMeldAt index: Int) {
+        let tiles = draft[index].tiles
+        guard let position = tiles.firstIndex(where: { $0.id == id }) else { return }
+        let left = Array(tiles[..<position])
+        let right = Array(tiles[(position + 1)...])
+        let isRun = Meld.best(tiles, in: game.context)?.kind == .run
+        if isRun, !left.isEmpty, !right.isEmpty, draft.count < KastetGame.seriesAreas {
+            draft[index].tiles = left
+            draft.insert(DraftMeld(id: newDraftID(), tiles: right), at: index + 1)
+            return
+        }
+        var rest = left + right
+        if let arranged = Meld.arrange(rest, in: game.context) { rest = arranged.tiles }
+        if rest.isEmpty {
+            draft.remove(at: index)
+        } else {
+            draft[index].tiles = rest
+        }
+    }
 
     private func insert(_ tile: Tile, into meldID: Int?) {
         if let meldID, let index = draft.firstIndex(where: { $0.id == meldID }) {

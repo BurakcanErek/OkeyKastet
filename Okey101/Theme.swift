@@ -71,21 +71,15 @@ struct FeltTable<Content: View>: View {
 
     var body: some View {
         ZStack {
-            Theme.wood.ignoresSafeArea()
-            RoundedRectangle(cornerRadius: 22)
+            // Keçe ekranın kenarlarına kadar uzanır; çerçeve çizgisi yok, kenarlar yalnızca yumuşakça kararır.
+            Rectangle()
                 .fill(TableSkin.skin(style).felt)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22)
-                        .strokeBorder(Theme.woodFrameLine, lineWidth: 2)
+                    Rectangle()
+                        .stroke(.black.opacity(0.35), lineWidth: 40)
+                        .blur(radius: 30)
                 )
-                // Kenarlarda iç gölge: masa çerçevenin içine gömülü görünsün.
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22)
-                        .stroke(.black.opacity(0.45), lineWidth: 14)
-                        .blur(radius: 12)
-                        .clipShape(RoundedRectangle(cornerRadius: 22))
-                )
-                .padding(6)
+                .clipped()
                 .ignoresSafeArea()
             content
         }

@@ -81,7 +81,7 @@ struct TableView: View {
 
                 if showsMenu {
                     GamePanel(tabs: [.game, .settings, .rules], initial: .settings,
-                              gameActions: .init(onRestart: restartAction, onExit: exit)) {
+                              gameActions: .init(onRestart: restartAction, onExit: exit), online: model.isOnline) {
                         model.reloadOptions()
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
                     }
@@ -412,10 +412,12 @@ struct TableView: View {
             Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
             Button { withAnimation(.snappy) { model.showHint() } } label: {
-                Label("İpucu", systemImage: "lightbulb.fill")
+                // Çevrimiçinde kalan hak yanında görünür.
+                Label(model.hintsLeft.map { "İpucu · \($0)" } ?? "İpucu", systemImage: "lightbulb.fill")
             }
             .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 30))
-            .disabled(!model.isMyTurn)
+            .disabled(!model.isMyTurn || model.hintsLeft == 0)
+            .opacity(model.hintsLeft == 0 ? 0.5 : 1)
             HStack(spacing: 3) {
                 Text("\(model.rackTiles.count)")
                     .font(Theme.display(13))

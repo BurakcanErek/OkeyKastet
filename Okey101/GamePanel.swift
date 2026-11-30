@@ -31,10 +31,14 @@ struct GamePanel: View {
 
     let tabs: [Tab]
     var gameActions: GameActions?
+    /// Çevrimiçi masada: ad, oyun uzunluğu ve bot ayarları gizlenir (masada geçerli değiller).
+    var online = false
     let onClose: () -> Void
     @State private var tab: Tab
 
-    init(tabs: [Tab], initial: Tab? = nil, gameActions: GameActions? = nil, onClose: @escaping () -> Void) {
+    init(tabs: [Tab], initial: Tab? = nil, gameActions: GameActions? = nil, online: Bool = false,
+         onClose: @escaping () -> Void) {
+        self.online = online
         self.tabs = tabs
         self.gameActions = gameActions
         self.onClose = onClose
@@ -50,7 +54,7 @@ struct GamePanel: View {
                 Group {
                     switch tab {
                     case .game: gamePane
-                    case .settings: SettingsPane()
+                    case .settings: SettingsPane(online: online)
                     case .rules: RulesPane()
                     }
                 }
@@ -124,6 +128,7 @@ struct GamePanel: View {
 // MARK: - Ayarlar
 
 private struct SettingsPane: View {
+    let online: Bool
     @AppStorage(SettingsKey.playerName) private var playerName = ""
     @AppStorage(SettingsKey.handCount) private var handCount = 5
     @AppStorage(SettingsKey.botSpeed) private var botSpeed = BotSpeed.normal.rawValue
@@ -136,28 +141,7 @@ private struct SettingsPane: View {
     var body: some View {
         ScrollView {
             HStack(alignment: .top, spacing: 18) {
-                VStack(alignment: .leading, spacing: 12) {
-                    field("Adın") {
-                        TextField("", text: $playerName, prompt: Text("Boş bırakılırsa \"Sen\"").foregroundStyle(Theme.muted.opacity(0.6)))
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .font(.system(size: 14, weight: .semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                    }
-                    field("Oyun uzunluğu") {
-                        PillPicker(options: GameOptions.handCounts.map { ("\($0) el", $0) }, selection: $handCount)
-                    }
-                    field("Bot zorluğu") {
-                        PillPicker(options: KastetBotLevel.allCases.map { ($0.title, $0.rawValue) }, selection: $botLevel)
-                    }
-                    field("Bot hızı") {
-                        PillPicker(options: BotSpeed.allCases.map { ($0.title, $0.rawValue) }, selection: $botSpeed)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-
+                if !online { offlineOptions }
                 VStack(alignment: .leading, spacing: 4) {
                     sectionTitle("Masa")
                     toggle("El başında taşları otomatik diz", isOn: $autoArrange)
@@ -165,28 +149,57 @@ private struct SettingsPane: View {
                     toggle("Oyun sesleri", isOn: $sound)
                     toggle("Titreşim", isOn: $haptics)
                     #if DEBUG
-                    sectionTitle("Geliştirme sunucusu").padding(.top, 8)
-                    TextField("", text: $serverAddress, prompt: Text("Boşsa bu cihaz (localhost)").foregroundStyle(Theme.muted.opacity(0.6)))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.25)))
-                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                    Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.230")
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
+                    if !online {
+                        sectionTitle("Geliştirme sunucusu").padding(.top, 8)
+                        TextField("", text: $serverAddress, prompt: Text("Boşsa bu cihaz (localhost)").foregroundStyle(Theme.muted.opacity(0.6)))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.25)))
+                            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: 1))
+                        Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.201")
+                            .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
+                    }
                     #endif
-                    Text("Değişiklikler hemen geçerli olur; otomatik dizme bir sonraki elde uygulanır.")
+                    Text(online ? "Adını ve avatarını çevrimiçi profilinden değiştirebilirsin."
+                                : "Değişiklikler hemen geçerli olur; otomatik dizme bir sonraki elde uygulanır.")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.muted)
                         .padding(.top, 10)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: online ? 380 : .infinity)
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 4)
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// Yalnızca botlara karşı oyunda geçerli ayarlar.
+    private var offlineOptions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            field("Adın") {
+                TextField("", text: $playerName, prompt: Text("Boş bırakılırsa \"Sen\"").foregroundStyle(Theme.muted.opacity(0.6)))
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
+            }
+            field("Oyun uzunluğu") {
+                PillPicker(options: GameOptions.handCounts.map { ("\($0) el", $0) }, selection: $handCount)
+            }
+            field("Bot zorluğu") {
+                PillPicker(options: KastetBotLevel.allCases.map { ($0.title, $0.rawValue) }, selection: $botLevel)
+            }
+            field("Bot hızı") {
+                PillPicker(options: BotSpeed.allCases.map { ($0.title, $0.rawValue) }, selection: $botSpeed)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func field(_ title: String, @ViewBuilder content: () -> some View) -> some View {
