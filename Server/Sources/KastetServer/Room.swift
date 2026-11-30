@@ -1,12 +1,27 @@
+import Foundation
 import OkeyEngine
 
 /// Bir özel masa. Oyunun tek doğru kaynağı burasıdır: hamleler motorla doğrulanır,
 /// her oyuncuya yalnızca kendi görmesi gereken hâl gönderilir. Boş ya da ayrılan koltuklarda bot oynar.
+///
+/// Tur süresi: insan oyuncunun `turnLimit` saniyesi vardır; dolunca yerine bot hamlesi yapılır.
+/// Üst üste `awayAfterTimeouts` kez süresini kaçıran oyuncu "uzakta" sayılır ve bir hamle
+/// gönderene kadar yerine bot oynar.
+///
+/// Yeniden bağlanma: her insan koltuğunun gizli bir anahtarı vardır. Bağlantı koparsa koltuk
+/// boşaltılmaz; oyun sürüyorsa yerine bot oynar, oyuncu anahtarla (`rejoin`) aynı koltuğa döner.
 actor Room {
     struct Seat {
         var name: String
         var client: Client?
-        var isBot: Bool { client == nil }
+        /// Yeniden bağlanma anahtarı; baştan bot olan koltuklarda nil.
+        var token: String?
+        /// Üst üste kaçırılan tur sayısı.
+        var timeouts = 0
+
+        var isHuman: Bool { token != nil }
+        /// Bu koltukta şu an bot mu oynuyor (hiç insan yok, bağlantı koptu ya da uzakta).
+        var isBot: Bool { client == nil || timeouts >= Room.awayAfterTimeouts }
     }
 
     let code: String
@@ -18,10 +33,23 @@ actor Room {
     private var handCount = 5
     private var dealer = Int.random(in: 0..<Deal.playerCount)
     private var botTask: Task<Void, Never>?
+    private var turnTask: Task<Void, Never>?
+    private var turnDeadline: ContinuousClock.Instant?
+    /// Bekleme odasında bağlantısı kopan koltukların süre sonu görevleri.
+    private var lobbyGrace: [Int: Task<Void, Never>] = [:]
+    /// Masada hiç bağlı insan kalmayınca masayı kapatan görev.
+    private var emptyTask: Task<Void, Never>?
     private let onEmpty: @Sendable () async -> Void
 
     private static let botNames = ["Ayşe", "Elif", "Mert", "Can"]
     private static let botDelay: Duration = .milliseconds(900)
+    /// Tur süresi; denemede `TURN_SECONDS` ortam değişkeniyle kısaltılabilir.
+    static let turnLimit: Duration = .seconds(Int(ProcessInfo.processInfo.environment["TURN_SECONDS"] ?? "") ?? 45)
+    static let awayAfterTimeouts = 2
+    /// Bekleme odasında kopan oyuncunun koltuğu bu kadar tutulur (ör. kodu paylaşırken uygulama arkada).
+    private static let lobbyGraceTime: Duration = .seconds(90)
+    /// Herkes kopunca masa bu kadar açık kalır.
+    private static let emptyGraceTime: Duration = .seconds(180)
 
     init(code: String, onEmpty: @escaping @Sendable () async -> Void) {
         self.code = code
@@ -30,57 +58,134 @@ actor Room {
 
     // MARK: - Koltuklar
 
-    /// Boş bir koltuğa oturtur; oyun başladıysa ya da masa doluysa nil.
-    func sit(name: String, client: Client) -> Int? {
+    /// Boş bir koltuğa oturtur; oyun başladıysa ya da masa doluysa nil. Dönen anahtar yeniden bağlanmak içindir.
+    func sit(name: String, client: Client) -> (seat: Int, token: String)? {
         guard game == nil, let index = seats.firstIndex(where: { $0 == nil }) else { return nil }
-        seats[index] = Seat(name: name, client: client)
+        let token = UUID().uuidString
+        seats[index] = Seat(name: name, client: client, token: token)
+        emptyTask?.cancel()
+        emptyTask = nil
+        return (index, token)
+    }
+
+    /// Anahtarı tutan koltuğa geri oturtur. Eski bağlantı hâlâ açık görünüyorsa onun yerini alır.
+    func rejoin(token: String, client: Client) async -> Int? {
+        guard let index = seats.firstIndex(where: { $0?.token == token }), var seat = seats[index] else { return nil }
+        if let old = seat.client, old !== client { await old.roomClosed() }
+        seat.client = client
+        seat.timeouts = 0
+        seats[index] = seat
+        lobbyGrace.removeValue(forKey: index)?.cancel()
+        emptyTask?.cancel()
+        emptyTask = nil
+        if game == nil {
+            sendLobby()
+        } else {
+            changed()
+        }
         return index
     }
 
-    func leave(seat: Int) async {
-        guard let left = seats[seat] else { return }
+    /// Bir bağlantı koltuktan ayrıldı. `deliberate`: oyuncu kendisi çıktı; değilse bağlantı koptu.
+    func leave(seat index: Int, client: Client, deliberate: Bool) async {
+        guard var seat = seats[index], seat.client === client else { return }
+        seat.client = nil
         if game == nil {
-            if seat == hostSeat {
-                // Masa sahibi başlamadan ayrıldı: masa kapanır.
-                for case let other? in seats where other.client != nil {
-                    await other.client?.roomClosed()
-                    other.client?.send(.failure("Masa sahibi ayrıldı; masa kapandı."))
-                }
-                seats = Array(repeating: nil, count: Deal.playerCount)
+            if deliberate {
+                await vacate(index)
             } else {
-                seats[seat] = nil
+                // Koltuk bir süre tutulur; geri dönmezse boşaltılır.
+                seats[index] = seat
+                lobbyGrace[index]?.cancel()
+                lobbyGrace[index] = Task { [weak self] in
+                    try? await Task.sleep(for: Self.lobbyGraceTime)
+                    guard !Task.isCancelled else { return }
+                    await self?.lobbyGraceEnded(index)
+                }
                 sendLobby()
             }
         } else {
-            // Oyun sürüyor: yerine bot geçer.
-            seats[seat] = Seat(name: left.name, client: nil)
-            broadcastState()
-            runBots()
+            // Oyun sürüyor: yerine bot geçer; anahtar korunur, dönebilir.
+            if deliberate { seat.token = nil }
+            seats[index] = seat
+            changed()
         }
-        if seats.allSatisfy({ $0?.client == nil }) {
-            botTask?.cancel()
-            await onEmpty()
+        checkEmpty()
+    }
+
+    private func lobbyGraceEnded(_ index: Int) async {
+        lobbyGrace[index] = nil
+        guard game == nil, let seat = seats[index], seat.client == nil else { return }
+        await vacate(index)
+        checkEmpty()
+    }
+
+    /// Bekleme odasında koltuğu boşaltır. Masa sahibiyse masa kapanır.
+    private func vacate(_ index: Int) async {
+        if index == hostSeat {
+            for case let other? in seats {
+                guard let client = other.client else { continue }
+                await client.roomClosed()
+                client.send(.failure("Masa sahibi ayrıldı; masa kapandı."))
+            }
+            seats = Array(repeating: nil, count: Deal.playerCount)
+            lobbyGrace.values.forEach { $0.cancel() }
+            lobbyGrace = [:]
+        } else {
+            seats[index] = nil
+            sendLobby()
         }
+    }
+
+    /// Bağlı insan kalmadıysa oyunu durdurur ve bir süre sonra masayı kapatır.
+    private func checkEmpty() {
+        guard seats.allSatisfy({ $0?.client == nil }), emptyTask == nil else { return }
+        botTask?.cancel()
+        turnTask?.cancel()
+        turnDeadline = nil
+        let closeAfter: Duration = seats.contains(where: { $0?.isHuman == true }) ? Self.emptyGraceTime : .zero
+        emptyTask = Task { [weak self] in
+            try? await Task.sleep(for: closeAfter)
+            guard !Task.isCancelled else { return }
+            await self?.close()
+        }
+    }
+
+    private func close() async {
+        guard seats.allSatisfy({ $0?.client == nil }) else { return }
+        lobbyGrace.values.forEach { $0.cancel() }
+        await onEmpty()
     }
 
     func sendLobby() {
         let names = seats.map { $0?.name }
         for (index, seat) in seats.enumerated() {
-            seat?.client?.send(.lobby(OnlineLobby(code: code, seat: index, names: names, hostSeat: hostSeat)))
+            guard let seat, let client = seat.client else { continue }
+            client.send(.lobby(OnlineLobby(code: code, seat: index, names: names, hostSeat: hostSeat,
+                                           token: seat.token ?? "")))
         }
     }
 
     // MARK: - Hamleler
 
     func handle(_ message: ClientMessage, from seat: Int) {
+        // Hamle gönderen oyuncu artık uzakta değildir.
+        if seats[seat]?.timeouts ?? 0 > 0 {
+            let wasAway = seats[seat]?.isBot == true
+            seats[seat]?.timeouts = 0
+            if wasAway { changed() }
+        }
         switch message {
         case let .start(count):
             guard seat == hostSeat, game == nil else { return }
             handCount = [1, 3, 5, 7].contains(count) ? count : 5
             var unused = Self.botNames.filter { name in !seats.contains { $0?.name == name } }
             for index in seats.indices where seats[index] == nil {
-                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), client: nil)
+                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), client: nil, token: nil)
             }
+            // Bekleme odasında kopan oyuncular artık oyunda: yerlerinde bot oynar, dönebilirler.
+            lobbyGrace.values.forEach { $0.cancel() }
+            lobbyGrace = [:]
             startHand()
 
         case .nextHand:
@@ -112,10 +217,9 @@ actor Room {
                 return
             }
             self.game = game
-            broadcastState()
-            runBots()
+            changed()
 
-        case .create, .join:
+        case .create, .join, .rejoin, .leave:
             break
         }
     }
@@ -124,6 +228,12 @@ actor Room {
 
     private func startHand() {
         game = KastetGame(deal: Deal.make(dealer: dealer % Deal.playerCount))
+        changed()
+    }
+
+    /// Oyun hâli değişti: tur saatini kurar, herkese gönderir, sıra bottaysa oynatır.
+    private func changed() {
+        scheduleTurnTimer()
         broadcastState()
         runBots()
     }
@@ -131,6 +241,7 @@ actor Room {
     private func broadcastState() {
         guard let game else { return }
         let n = Deal.playerCount
+        let timeLeft = turnDeadline.map { max(0, Self.seconds(ContinuousClock.now.duration(to: $0))) }
         for (index, seat) in seats.enumerated() {
             guard let client = seat?.client else { continue }
             func rotated<T>(_ items: [T]) -> [T] { (0..<n).map { items[($0 + index) % n] } }
@@ -138,14 +249,81 @@ actor Room {
                 code: code, game: game.view(for: index),
                 names: rotated(seats.map { $0?.name ?? "" }),
                 isBot: rotated(seats.map { $0?.isBot ?? true }),
-                totals: rotated(totals), handNumber: handNumber, handCount: handCount)
+                totals: rotated(totals), handNumber: handNumber, handCount: handCount,
+                away: rotated(seats.map { $0.map { $0.isHuman && $0.isBot } ?? false }),
+                turnTimeLeft: timeLeft, turnLimit: Self.seconds(Self.turnLimit))
             client.send(.state(state))
         }
     }
 
+    // MARK: - Tur süresi
+
+    /// Sıra bağlı bir insandaysa süreyi başlatır; aynı tur sürerken (ör. biri koptu) süre sıfırlanmaz.
+    private func scheduleTurnTimer() {
+        guard let game, !game.isOver, emptyTask == nil, let seat = seats[game.current], !seat.isBot else {
+            turnTask?.cancel()
+            turnTask = nil
+            turnDeadline = nil
+            return
+        }
+        let turn = TurnKey(game)
+        if turnTask != nil, turnKey == turn { return }
+        turnTask?.cancel()
+        turnKey = turn
+        let deadline = ContinuousClock.now.advanced(by: Self.turnLimit)
+        turnDeadline = deadline
+        turnTask = Task { [weak self] in
+            try? await Task.sleep(until: deadline)
+            guard !Task.isCancelled else { return }
+            await self?.turnTimedOut(turn)
+        }
+    }
+
+    /// Bir turu tanımlar: sıra kimde ve şimdiye kadar kaç hamle yapıldı.
+    private struct TurnKey: Equatable {
+        let player: Int
+        let pile: Int
+        let table: [TableMeld]
+        let passes: Int
+        init(_ game: KastetGame) {
+            player = game.current
+            pile = game.pile.count
+            table = game.table
+            passes = game.consecutivePasses
+        }
+    }
+    private var turnKey: TurnKey?
+
+    private func turnTimedOut(_ turn: TurnKey) {
+        turnTask = nil
+        turnDeadline = nil
+        guard var game, !game.isOver, TurnKey(game) == turn else { return }
+        let seat = game.current
+        do {
+            try KastetBot.playTurn(&game, level: .easy)
+        } catch {
+            return
+        }
+        self.game = game
+        seats[seat]?.timeouts += 1
+        changed()
+        let away = seats[seat]?.isBot == true
+        seats[seat]?.client?.send(.failure(away
+            ? "Süren yine doldu; bir hamle yapana kadar yerine bot oynayacak."
+            : "Süren doldu; senin yerine oynandı."))
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        let parts = duration.components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+    }
+
+    // MARK: - Botlar
+
     /// Sıra bottaysa kısa bir arayla oynatır; insan oyuncuya gelince durur.
     private func runBots() {
         botTask?.cancel()
+        guard emptyTask == nil else { return }
         botTask = Task { [weak self] in await self?.playBots() }
     }
 
@@ -160,6 +338,7 @@ actor Room {
                 return
             }
             self.game = current
+            scheduleTurnTimer()
             broadcastState()
         }
     }

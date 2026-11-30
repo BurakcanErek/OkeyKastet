@@ -8,6 +8,10 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case create(name: String)
     /// Davet koduyla masaya katıl.
     case join(code: String, name: String)
+    /// Bağlantı koptuktan sonra aynı koltuğa dön (anahtar oturunca `OnlineLobby.token` ile gelir).
+    case rejoin(code: String, token: String)
+    /// Masadan bilerek kalk (bağlantı kopmasından farklı: koltuk beklenmez).
+    case leave
     /// Masa sahibi oyunu başlatır; boş koltuklara bot oturur.
     case start(handCount: Int)
     /// Tur: masanın yeni hâli ve yeni çiftler (taş kimlikleri).
@@ -37,12 +41,15 @@ public struct OnlineLobby: Codable, Sendable, Equatable {
     /// Koltuklardaki adlar (boş koltuk nil).
     public var names: [String?]
     public var hostSeat: Int
+    /// Bu oyuncunun gizli anahtarı: bağlantı koparsa `rejoin` ile aynı koltuğa dönmek için.
+    public var token: String
 
-    public init(code: String, seat: Int, names: [String?], hostSeat: Int) {
+    public init(code: String, seat: Int, names: [String?], hostSeat: Int, token: String = "") {
         self.code = code
         self.seat = seat
         self.names = names
         self.hostSeat = hostSeat
+        self.token = token
     }
 }
 
@@ -56,9 +63,19 @@ public struct OnlineState: Codable, Sendable {
     public var totals: [Int]
     public var handNumber: Int
     public var handCount: Int
+    /// Masadan ayrılan (ya da süresini üst üste kaçıran) oyuncular: yerlerinde bot oynuyor.
+    public var away: [Bool]
+    /// Sıradaki insan oyuncunun kalan süresi (saniye); sıra bottaysa ya da el bittiyse nil.
+    public var turnTimeLeft: Double?
+    /// Turun toplam süresi (saniye), geri sayım halkası için.
+    public var turnLimit: Double
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
-                handNumber: Int, handCount: Int) {
+                handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
+                turnTimeLeft: Double? = nil, turnLimit: Double = 45) {
+        self.away = away
+        self.turnTimeLeft = turnTimeLeft
+        self.turnLimit = turnLimit
         self.code = code
         self.game = game
         self.names = names

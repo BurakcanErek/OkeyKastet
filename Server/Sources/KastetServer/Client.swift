@@ -30,6 +30,19 @@ actor Client {
                 return
             }
             await sit(at: found, name: name)
+        case let .rejoin(code, token):
+            guard room == nil else { return }
+            guard let found = await rooms.find(code), let seat = await found.rejoin(token: token, client: self) else {
+                send(.failure("Masaya geri dönülemedi; masa kapanmış olabilir."))
+                return
+            }
+            self.room = found
+            self.seat = seat
+        case .leave:
+            guard let room, let seat else { return }
+            self.room = nil
+            self.seat = nil
+            await room.leave(seat: seat, client: self, deliberate: true)
         default:
             guard let room, let seat else {
                 send(.failure("Önce bir masaya otur."))
@@ -43,10 +56,10 @@ actor Client {
         guard let room, let seat else { return }
         self.room = nil
         self.seat = nil
-        await room.leave(seat: seat)
+        await room.leave(seat: seat, client: self, deliberate: false)
     }
 
-    /// Masa kapandı (ör. masa sahibi oyun başlamadan ayrıldı).
+    /// Masa kapandı (ör. masa sahibi oyun başlamadan ayrıldı) ya da bu koltuğa yeni bir bağlantı geçti.
     func roomClosed() {
         room = nil
         seat = nil
@@ -59,7 +72,7 @@ actor Client {
 
     private func sit(at room: Room, name: String) async {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12))
-        guard let seat = await room.sit(name: trimmed.isEmpty ? "Oyuncu" : trimmed, client: self) else {
+        guard let (seat, _) = await room.sit(name: trimmed.isEmpty ? "Oyuncu" : trimmed, client: self) else {
             send(.failure("Masa dolu ya da oyun başlamış."))
             return
         }

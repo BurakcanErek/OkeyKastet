@@ -19,8 +19,16 @@ final class OnlineSession {
     @ObservationIgnored var onRejected: ((KastetError) -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
 
+    /// Bağlantı koptu, aynı koltuğa dönülmeye çalışılıyor (ekran eski hâlini korur).
+    private(set) var isReconnecting = false
+
     private var task: URLSessionWebSocketTask?
     private var receiveLoop: Task<Void, Never>?
+    /// Yeniden bağlanmak için masa kodu ve koltuk anahtarı (oturunca sunucudan gelir).
+    private var seatKey: (code: String, token: String)?
+    private var reconnectTask: Task<Void, Never>?
+    private static let reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(5),
+                                                       .seconds(10), .seconds(10), .seconds(15), .seconds(15), .seconds(20)]
 
     /// Sunucu adresi. Geliştirmede bu Mac'teki sunucu; ayarlardan (`sunucuAdresi`) değiştirilebilir.
     static var serverURL: URL {
@@ -48,17 +56,38 @@ final class OnlineSession {
         task.send(.string(text)) { _ in }
     }
 
+    /// Masadan bilerek kalkar: sunucu koltuğu beklemez.
     func disconnect() {
-        receiveLoop?.cancel()
-        task?.cancel(with: .normalClosure, reason: nil)
-        task = nil
+        // Sunucuya kalktığımızı bildir; soket mesaj gidince kapanır. Ulaşmazsa sunucu kopma sayar.
+        if seatKey != nil, let task, let data = try? JSONEncoder().encode(ClientMessage.leave),
+           let text = String(data: data, encoding: .utf8) {
+            self.task = nil
+            task.send(.string(text)) { _ in task.cancel(with: .normalClosure, reason: nil) }
+        }
+        seatKey = nil
+        closeSocket()
         phase = .idle
         latestState = nil
+    }
+
+    private func closeSocket() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        isReconnecting = false
+        receiveLoop?.cancel()
+        receiveLoop = nil
+        task?.cancel(with: .normalClosure, reason: nil)
+        task = nil
     }
 
     private func connect(then first: ClientMessage) {
         disconnect()
         phase = .connecting
+        open(then: first)
+    }
+
+    /// Soketi açar, ilk mesajı gönderir ve gelenleri dinler.
+    private func open(then first: ClientMessage) {
         let task = URLSession.shared.webSocketTask(with: Self.serverURL)
         self.task = task
         task.resume()
@@ -71,7 +100,7 @@ final class OnlineSession {
                           let decoded = try? JSONDecoder().decode(ServerMessage.self, from: Data(text.utf8)) else { continue }
                     self?.handle(decoded)
                 } catch {
-                    if !Task.isCancelled { self?.connectionLost() }
+                    if !Task.isCancelled { self?.connectionLost(task) }
                     return
                 }
             }
@@ -81,15 +110,24 @@ final class OnlineSession {
     private func handle(_ message: ServerMessage) {
         switch message {
         case let .lobby(lobby):
+            if !lobby.token.isEmpty { seatKey = (lobby.code, lobby.token) }
+            reconnected()
             phase = .lobby(lobby)
         case let .state(state):
+            reconnected()
             latestState = state
             phase = .playing
             onState?(state)
         case let .rejected(error):
             onRejected?(error)
         case let .failure(text):
-            if phase == .playing {
+            if isReconnecting {
+                // Koltuk artık yok (masa kapanmış): yeniden denemenin anlamı yok.
+                seatKey = nil
+                closeSocket()
+                if phase == .playing { onFailure?(text) }
+                phase = .failed(text)
+            } else if phase == .playing {
                 onFailure?(text)
             } else {
                 phase = .failed(text)
@@ -97,8 +135,40 @@ final class OnlineSession {
         }
     }
 
-    private func connectionLost() {
-        let text = "Sunucuyla bağlantı koptu."
+    /// Bağlantı koptu: oturduysak aynı koltuğa dönmeyi dener, olmazsa vazgeçer.
+    private func connectionLost(_ lost: URLSessionWebSocketTask) {
+        guard lost === task else { return }
+        task = nil
+        guard let seatKey, reconnectTask == nil else {
+            if reconnectTask == nil { fail("Sunucuyla bağlantı koptu.") }
+            return
+        }
+        isReconnecting = true
+        reconnectTask = Task { [weak self] in
+            for delay in Self.reconnectDelays {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.isReconnecting else { return }
+                self.receiveLoop?.cancel()
+                self.task?.cancel()
+                self.open(then: .rejoin(code: seatKey.code, token: seatKey.token))
+            }
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self, self.isReconnecting else { return }
+            self.seatKey = nil
+            self.closeSocket()
+            self.fail("Sunucuya yeniden bağlanılamadı.")
+        }
+    }
+
+    /// Yeniden bağlanırken sunucudan hâl geldi: koltuğa dönüldü.
+    private func reconnected() {
+        guard isReconnecting else { return }
+        isReconnecting = false
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func fail(_ text: String) {
         if phase == .playing { onFailure?(text) }
         phase = .failed(text)
     }

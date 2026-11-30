@@ -26,6 +26,7 @@ struct TableView: View {
     }
     @State private var drag = DragController()
     @State private var flights = FlightController()
+    @State private var confirmsExit = false
     @State private var showsMenu = false
 
     var body: some View {
@@ -66,6 +67,13 @@ struct TableView: View {
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
+
+                if confirmsExit {
+                    ExitConfirm(onExit: exit) {
+                        withAnimation(.snappy(duration: 0.25)) { confirmsExit = false }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
             }
             .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
@@ -96,6 +104,7 @@ struct TableView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
+            exitButton
             menuButton
             Text("El \(model.handNumber) / \(model.handCount)")
                 .font(Theme.display(14, weight: .semibold))
@@ -114,7 +123,27 @@ struct TableView: View {
         .frame(height: 34)
     }
 
-    /// Sol üstteki tek menü düğmesi: pirinç zeminli, panel Ayarlar sekmesinde açılır
+    /// Sol üstteki çıkış düğmesi. Çevrimiçi masada geri dönülemediği için önce sorar;
+    /// botlara karşı oyun kaydedildiği için doğrudan ana menüye döner.
+    private var exitButton: some View {
+        Button {
+            if model.isOnline {
+                withAnimation(.snappy(duration: 0.25)) { confirmsExit = true }
+            } else {
+                exit()
+            }
+        } label: {
+            Image(systemName: "rectangle.portrait.and.arrow.right")
+                .font(.system(size: 14, weight: .bold))
+                .scaleEffect(x: -1, y: 1)
+                .foregroundStyle(Theme.brass)
+                .frame(width: 34, height: 30)
+                .woodPanel(cornerRadius: 10)
+        }
+        .accessibilityLabel(model.isOnline ? "Masadan çık" : "Ana menüye dön")
+    }
+
+    /// Sol üstteki menü düğmesi: pirinç zeminli, panel Ayarlar sekmesinde açılır
     /// (Oyun ve Kurallar sekmeleri de panelde).
     private var menuButton: some View {
         Button {
@@ -275,7 +304,10 @@ struct TableView: View {
     }
 
     private var statusPill: some View {
-        Group {
+        HStack(spacing: 7) {
+            if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
+                TurnClock(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn)
+            }
             if let message = model.message {
                 Text(message)
                     .foregroundStyle(Theme.cream)
@@ -296,6 +328,7 @@ struct TableView: View {
     }
 
     private var statusText: String {
+        if model.online?.isReconnecting == true { return "Bağlantı koptu — yeniden bağlanılıyor…" }
         if model.game.isOver { return "El bitti" }
         guard model.isMyTurn else { return "\(model.names[model.game.current]) oynuyor…" }
         if model.draftChanged {
@@ -445,6 +478,78 @@ private struct NewMeldZone: View {
             .reportFrame { drag.newMeldFrame = $0 }
             .onDisappear { drag.newMeldFrame = .zero }
             .accessibilityLabel("Yeni per alanı")
+    }
+}
+
+// MARK: - Çıkış onayı
+
+/// Çevrimiçi masadan çıkmadan önce sorulan, masaya uygun ahşap panel.
+private struct ExitConfirm: View {
+    let onExit: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onCancel)
+            VStack(spacing: 12) {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 26, weight: .bold))
+                    .scaleEffect(x: -1, y: 1)
+                    .foregroundStyle(Theme.brass)
+                Text("Masadan çıkılsın mı?")
+                    .font(Theme.display(22))
+                    .foregroundStyle(Theme.brassLight)
+                Text("Yerine bot oynar; bu oyuna geri dönemezsin.")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    Button("Vazgeç", action: onCancel)
+                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 42))
+                    Button("Masadan çık", action: onExit)
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 20)
+            .frame(width: 330)
+            .woodPanel(cornerRadius: 18)
+        }
+    }
+}
+
+// MARK: - Tur süresi
+
+/// Çevrimiçinde sıradaki oyuncunun kalan süresi: azalan halka ve saniye. Son 10 saniyede kırmızı.
+private struct TurnClock: View {
+    let deadline: Date
+    let limit: Double
+    /// Sıra bende mi (son saniyelerde titreşim/vurgu için).
+    let mine: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let left = max(0, deadline.timeIntervalSince(context.date))
+            let urgent = left <= 10
+            let color = urgent ? Color(hex: 0xF08A7E) : Theme.brass
+            ZStack {
+                Circle().stroke(color.opacity(0.25), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: limit > 0 ? left / limit : 0)
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(Int(left.rounded(.up)))")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundStyle(color)
+                    .monospacedDigit()
+            }
+            .frame(width: 20, height: 20)
+            .scaleEffect(urgent && mine ? 1.12 : 1)
+            .animation(.easeInOut(duration: 0.25), value: urgent)
+        }
+        .accessibilityLabel("Kalan süre")
     }
 }
 

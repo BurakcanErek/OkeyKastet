@@ -42,7 +42,11 @@ final class GameModel {
 
     /// Ayarlar; menü paneli kapanınca yeniden okunur, böylece değişiklikler oyunda hemen geçerli olur.
     private(set) var options: GameOptions
-    var names: [String] { onlineState?.names ?? [options.displayName, "Ayşe", "Elif", "Mert"] }
+    var names: [String] {
+        guard let onlineState else { return [options.displayName, "Ayşe", "Elif", "Mert"] }
+        // Ayrılan ya da süresini kaçıran oyuncunun yerinde bot oynuyor.
+        return zip(onlineState.names, onlineState.away).map { $1 ? "\($0) (bot)" : $0 }
+    }
 
     // MARK: - Çevrimiçi
 
@@ -53,6 +57,10 @@ final class GameModel {
     /// Sürükleyerek çekilen taşın konacağı yuva (sunucu yanıtı gelince).
     private var pendingDrawSlot: Int?
     var isOnline: Bool { online != nil }
+    /// Çevrimiçinde sıradaki insan oyuncunun süresinin dolacağı an (sunucunun bildirdiği kalan süreden).
+    private(set) var turnDeadline: Date?
+    /// Turun toplam süresi (saniye).
+    var turnLimit: Double { onlineState?.turnLimit ?? 45 }
     /// Masa kodu (çevrimiçi).
     var tableCode: String? { onlineState?.code }
     /// Oyun uzunluğu: çevrimiçinde masa sahibinin seçtiği, yerelde ayarlardaki.
@@ -64,6 +72,7 @@ final class GameModel {
         self.online = online
         game = state.game
         onlineState = state
+        turnDeadline = state.turnTimeLeft.map { Date.now.addingTimeInterval($0) }
         totals = state.totals
         handNumber = state.handNumber
         dealer = 0
@@ -87,6 +96,7 @@ final class GameModel {
             && before.table == state.game.table && before.players[Self.human].hand == state.game.players[Self.human].hand
         game = state.game
         onlineState = state
+        turnDeadline = state.turnTimeLeft.map { Date.now.addingTimeInterval($0) }
         totals = state.totals
         handNumber = state.handNumber
         if newHand {
