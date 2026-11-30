@@ -28,6 +28,9 @@ struct TableView: View {
     @State private var flights = FlightController()
     @State private var confirmsExit = false
     @State private var showsMenu = false
+    @State private var showsReactions = false
+    /// Profili açılan rakibin koltuğu.
+    @State private var shownProfile: Int?
 
     var body: some View {
         GeometryReader { geo in
@@ -36,15 +39,18 @@ struct TableView: View {
                 VStack(spacing: 6) {
                     header
                     HStack(alignment: .top, spacing: 8) {
-                        PlayerCard(model: model, drag: drag, player: 3)
+                        PlayerCard(model: model, drag: drag, player: 3, onTap: openProfile)
                         deckColumn
                         tableArea
-                        PlayerCard(model: model, drag: drag, player: 1)
+                        PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
                     HStack(alignment: .center, spacing: 8) {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
+                            .overlay(alignment: .top) {
+                                ReactionBubble(model: model, seat: GameModel.human).offset(y: -30)
+                            }
                         rightActions
                     }
                 }
@@ -64,6 +70,23 @@ struct TableView: View {
                               gameActions: .init(onRestart: restartAction, onExit: exit)) {
                         model.reloadOptions()
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+
+                if showsReactions {
+                    ReactionPalette { index in
+                        model.sendReaction(index)
+                        withAnimation(.snappy(duration: 0.2)) { showsReactions = false }
+                    } onClose: {
+                        withAnimation(.snappy(duration: 0.2)) { showsReactions = false }
+                    }
+                    .transition(.opacity)
+                }
+
+                if let seat = shownProfile, let profile = model.profiles[seat] {
+                    OpponentProfile(profile: profile) {
+                        withAnimation(.snappy(duration: 0.25)) { shownProfile = nil }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
@@ -90,6 +113,12 @@ struct TableView: View {
         onExit()
     }
 
+    /// Rakibin kartına dokununca profili (yalnızca çevrimiçinde, gerçek oyuncularda).
+    private func openProfile(_ seat: Int) {
+        guard model.profiles[seat] != nil else { return }
+        withAnimation(.snappy(duration: 0.25)) { shownProfile = seat }
+    }
+
     /// Yeni oyun düğmesinin işi; çevrimiçi masada yok.
     private var restartAction: (() -> Void)? {
         onRestart == nil ? nil : { restart() }
@@ -106,11 +135,12 @@ struct TableView: View {
         HStack(spacing: 10) {
             exitButton
             menuButton
+            if model.isOnline { reactionButton }
             Text("El \(model.handNumber) / \(model.handCount)")
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
             Spacer()
-            TopPlayerPill(model: model, drag: drag, player: 2)
+            TopPlayerPill(model: model, drag: drag, player: 2, onTap: openProfile)
             Spacer()
             HStack(spacing: 4) {
                 Text("Toplam").foregroundStyle(Theme.muted)
@@ -141,6 +171,20 @@ struct TableView: View {
                 .woodPanel(cornerRadius: 10)
         }
         .accessibilityLabel(model.isOnline ? "Masadan çık" : "Ana menüye dön")
+    }
+
+    /// Hazır tepkiler.
+    private var reactionButton: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { showsReactions.toggle() }
+        } label: {
+            Image(systemName: "face.smiling")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Theme.brass)
+                .frame(width: 34, height: 30)
+                .woodPanel(cornerRadius: 10, highlighted: showsReactions)
+        }
+        .accessibilityLabel("Tepki gönder")
     }
 
     /// Sol üstteki menü düğmesi: pirinç zeminli, panel Ayarlar sekmesinde açılır
@@ -564,6 +608,7 @@ private struct PlayerCard: View {
     let model: GameModel
     let drag: DragController
     let player: Int
+    var onTap: (Int) -> Void = { _ in }
 
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
@@ -577,7 +622,16 @@ private struct PlayerCard: View {
         .frame(width: 74)
         .woodPanel(cornerRadius: 14, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
+        .contentShape(Rectangle())
+        .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
+        // Tepki balonu kartın masaya bakan yanında.
+        .overlay(alignment: player == 1 ? .leading : .trailing) {
+            ReactionBubble(model: model, seat: player)
+                .fixedSize()
+                .offset(x: player == 1 ? -8 : 8)
+                .alignmentGuide(player == 1 ? .leading : .trailing) { d in player == 1 ? d.width : 0 }
+        }
     }
 }
 
@@ -586,6 +640,7 @@ private struct TopPlayerPill: View {
     let model: GameModel
     let drag: DragController
     let player: Int
+    var onTap: (Int) -> Void = { _ in }
 
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
@@ -596,7 +651,12 @@ private struct TopPlayerPill: View {
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
+        .contentShape(Rectangle())
+        .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
+        .overlay(alignment: .bottom) {
+            ReactionBubble(model: model, seat: player).fixedSize().offset(y: 34)
+        }
     }
 }
 
@@ -749,4 +809,134 @@ struct FlowLayout: Layout {
 
 #Preview(traits: .landscapeLeft) {
     TableView(onExit: {}, onRestart: {})
+}
+
+// MARK: - Tepkiler ve profil
+
+/// Bir koltuğun tepki balonu (3 saniye görünür).
+private struct ReactionBubble: View {
+    let model: GameModel
+    let seat: Int
+
+    var body: some View {
+        ZStack {
+            if let shown = model.reactions[seat] {
+                Text(Reactions.all[shown.index])
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.wood)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Capsule().fill(Theme.cream))
+                    .overlay(Capsule().strokeBorder(Theme.brass, lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+                    .id(shown.id)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.3, bounce: 0.4), value: model.reactions[seat]?.id)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Hazır tepki seçici.
+private struct ReactionPalette: View {
+    let onPick: (Int) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.25).ignoresSafeArea().onTapGesture(perform: onClose)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(132), spacing: 8), count: 4), spacing: 8) {
+                ForEach(Reactions.all.indices, id: \.self) { index in
+                    Button { onPick(index) } label: {
+                        Text(Reactions.all[index])
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.cream)
+                            .frame(maxWidth: .infinity).frame(height: 38)
+                            .woodPanel(cornerRadius: 10)
+                    }
+                }
+            }
+            .padding(12)
+            .woodPanel(cornerRadius: 16)
+            .padding(.top, 52).padding(.leading, 16)
+        }
+    }
+}
+
+/// Rakibin profili: reyting, istatistik, kullandığı süsler ve rozetleri.
+private struct OpponentProfile: View {
+    let profile: PublicProfile
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(spacing: 14) {
+                HStack(spacing: 14) {
+                    Avatar(name: profile.name, size: 56, style: profile.avatar)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(profile.name).font(Theme.display(22)).foregroundStyle(Theme.brassLight)
+                        if !badges.isEmpty {
+                            HStack(spacing: 6) {
+                                ForEach(badges, id: \.id) { item in
+                                    Label(item.name, systemImage: "rosette")
+                                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(Theme.wood)
+                                        .padding(.horizontal, 8).padding(.vertical, 3)
+                                        .background(Capsule().fill(Theme.brass))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 8) {
+                    stat("Reyting", profile.rating)
+                    stat("Oyun", profile.games)
+                    stat("Galibiyet", profile.wins)
+                    stat("Kazanma %", profile.games == 0 ? 0 : profile.wins * 100 / profile.games)
+                }
+                HStack(spacing: 14) {
+                    RackPreview(skin: RackSkin.skin(equipped(.rack))).frame(height: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        detail("Istaka", .rack)
+                        detail("Masa", .table)
+                        detail("Taşlar", .tiles)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
+            }
+            .padding(20)
+            .frame(width: 440)
+            .woodPanel(cornerRadius: 18)
+        }
+    }
+
+    private var badges: [ShopItem] {
+        profile.badges.compactMap { id in Shop.items.first { $0.id == id } }
+    }
+
+    private func equipped(_ kind: ShopKind) -> Int { profile.equipped[kind.rawValue] ?? 0 }
+
+    private func detail(_ title: String, _ kind: ShopKind) -> some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(Theme.muted)
+            Text(Shop.item(ShopRef(kind: kind, index: equipped(kind)))?.name ?? "—").foregroundStyle(Theme.cream)
+        }
+        .font(.system(size: 12, weight: .bold, design: .rounded))
+    }
+
+    private func stat(_ title: String, _ value: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(value, format: .number)
+                .font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(Theme.cream)
+            Text(title).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.22)))
+    }
 }

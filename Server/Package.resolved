@@ -1,6 +1,15 @@
 {
-  "originHash" : "a724db263e9d24c4d8b5460a748306dd97fa39f1eca90d241f20300be6c11f5a",
+  "originHash" : "d6365830a0d706cac3181e2073596b73b3dacfb3dee0dd853beb97d4f40ee493",
   "pins" : [
+    {
+      "identity" : "app-store-server-library-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/app-store-server-library-swift.git",
+      "state" : {
+        "revision" : "ac7d41d3ef564265d6e8028357a7f4e5812f54da",
+        "version" : "6.0.0"
+      }
+    },
     {
       "identity" : "async-http-client",
       "kind" : "remoteSourceControl",
@@ -69,8 +78,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vapor/jwt.git",
       "state" : {
-        "revision" : "0830611da2269040e3439518331223c2b2418579",
-        "version" : "5.2.0"
+        "revision" : "af1c59762d70d1065ddbc0d7902ea9b3dacd1a26",
+        "version" : "5.1.2"
       }
     },
     {
@@ -78,8 +87,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vapor/jwt-kit.git",
       "state" : {
-        "revision" : "9b909ef1c3fc80259f5e41a8eea8e740ada64218",
-        "version" : "5.9.1"
+        "revision" : "2033b3e661238dda3d30e36a2d40987499d987de",
+        "version" : "5.2.0"
       }
     },
     {
@@ -213,8 +222,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto.git",
       "state" : {
-        "revision" : "b0b1963823fe828065ef49c09c8c9489f43cf7be",
-        "version" : "5.2.0"
+        "revision" : "95ba0316a9b733e92bb6b071255ff46263bbe7dc",
+        "version" : "3.15.1"
       }
     },
     {
@@ -224,15 +233,6 @@
       "state" : {
         "revision" : "9f982a7ec8dd815bf57024e39de592813ca14399",
         "version" : "1.7.4"
-      }
-    },
-    {
-      "identity" : "swift-extras-base64",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swift-extras/swift-extras-base64",
-      "state" : {
-        "revision" : "c803790ffc55c4b4f297f52ee6fbd5b0b3d046ef",
-        "version" : "1.2.0"
       }
     },
     {

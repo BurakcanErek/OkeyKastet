@@ -1,0 +1,79 @@
+{
+  "identifier": "5A1C0D3E",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "49.99",
+      "familyShareable": false,
+      "internalID": "6740000001",
+      "localizations": [
+        {
+          "description": "5.000 Çip — Okey Kastet çevrimiçi masaları için.",
+          "displayName": "5.000 Çip",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.burakcanerek.okey101.chips.5000",
+      "referenceName": "5.000 Çip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "129.99",
+      "familyShareable": false,
+      "internalID": "6740000002",
+      "localizations": [
+        {
+          "description": "15.000 Çip — Okey Kastet çevrimiçi masaları için.",
+          "displayName": "15.000 Çip",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.burakcanerek.okey101.chips.15000",
+      "referenceName": "15.000 Çip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "349.99",
+      "familyShareable": false,
+      "internalID": "6740000003",
+      "localizations": [
+        {
+          "description": "50.000 Çip — Okey Kastet çevrimiçi masaları için.",
+          "displayName": "50.000 Çip",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.burakcanerek.okey101.chips.50000",
+      "referenceName": "50.000 Çip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "899.99",
+      "familyShareable": false,
+      "internalID": "6740000004",
+      "localizations": [
+        {
+          "description": "150.000 Çip — Okey Kastet çevrimiçi masaları için.",
+          "displayName": "150.000 Çip",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.burakcanerek.okey101.chips.150000",
+      "referenceName": "150.000 Çip",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "6740000000",
+    "_developerTeamID": "N8DWNK8AVL",
+    "_failTransactionsEnabled": false,
+    "_locale": "tr_TR",
+    "_storefront": "TUR",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

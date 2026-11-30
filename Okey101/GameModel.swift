@@ -61,6 +61,28 @@ final class GameModel {
     var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
     /// Hızlı maç (bahisli, reytingli) mı?
     var isRanked: Bool { onlineState?.isRanked ?? false }
+    /// Çevrimiçinde oyuncuların açık profilleri (bot koltuklarında nil).
+    var profiles: [PublicProfile?] { onlineState?.profiles ?? [nil, nil, nil, nil] }
+    /// Koltuklarda şu an gösterilen tepkiler: koltuk → (tepki sırası, kimlik).
+    private(set) var reactions: [Int: (index: Int, id: UUID)] = [:]
+    /// Tepki gönderilebilecek en erken an (sunucu da sınırlar).
+    private var nextReaction = Date.distantPast
+
+    /// Masaya tepki gönderir; çok sık basılırsa yok sayılır.
+    func sendReaction(_ index: Int) {
+        guard let online, Date.now >= nextReaction else { return }
+        nextReaction = Date.now.addingTimeInterval(Reactions.cooldown)
+        online.send(.react(index))
+    }
+
+    private func showReaction(seat: Int, index: Int) {
+        let id = UUID()
+        reactions[seat] = (index, id)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.reactions[seat]?.id == id { self?.reactions[seat] = nil }
+        }
+    }
     /// Hızlı maç bitince çip ve reyting değişimi.
     var matchResult: MatchResult? { online?.lastResult }
     /// Çevrimiçinde sıradaki insan oyuncunun süresinin dolacağı an (sunucunun bildirdiği kalan süreden).
@@ -87,6 +109,7 @@ final class GameModel {
         prepareHand()
         online.onState = { [weak self] in self?.apply($0) }
         online.onRejected = { [weak self] in self?.fail($0) }
+        online.onReaction = { [weak self] seat, index in self?.showReaction(seat: seat, index: index) }
         online.onFailure = { [weak self] text in
             self?.message = text
             self?.emit([.error])

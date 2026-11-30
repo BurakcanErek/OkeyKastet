@@ -17,7 +17,9 @@ struct OnlineView: View {
     @State private var joinsByCode = false
     @State private var showsShop = false
     @State private var confirmsDelete = false
-    @State private var shopKind = ShopKind.rack
+    /// Mağaza sekmesi; nil: çip paketleri.
+    @State private var shopKind: ShopKind? = .rack
+    @State private var chipShop = ChipShop()
     /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
     @State private var pendingPurchase: String?
     @FocusState private var editsName: Bool
@@ -57,7 +59,16 @@ struct OnlineView: View {
             await account.restore()
             session.authToken = account.token
         }
-        .onDisappear { session.disconnect() }
+        // Gerçek parayla çip: ürünler yüklenir, yarım kalan satın almalar giriş yapılınca işlenir.
+        .task(id: account.isSignedIn) {
+            guard account.isSignedIn else { return }
+            chipShop.start(account: account)
+            await chipShop.load()
+        }
+        .onDisappear {
+            session.disconnect()
+            chipShop.stop()
+        }
     }
 
     private func leaveTable() {
@@ -389,17 +400,17 @@ struct OnlineView: View {
     private func shop(_ profile: PlayerProfile) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                ForEach(ShopKind.allCases, id: \.self) { kind in
+                ForEach([nil] + ShopKind.allCases.map(Optional.some), id: \.self) { kind in
                     Button {
                         withAnimation(.snappy(duration: 0.2)) {
                             shopKind = kind
                             pendingPurchase = nil
                         }
                     } label: {
-                        Label(kind.title, systemImage: kind.icon)
+                        Label(kind?.title ?? "Çip", systemImage: kind?.icon ?? "circle.circle.fill")
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: shopKind == kind ? .brass : .wood, height: 34))
-                    .frame(width: 124)
+                    .frame(width: kind == nil ? 82 : 112)
                 }
                 Spacer()
                 HStack(spacing: 6) {
@@ -415,20 +426,67 @@ struct OnlineView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(Shop.items(shopKind)) { item in
-                        shopCard(item, profile)
+                    if let shopKind {
+                        ForEach(Shop.items(shopKind)) { item in
+                            shopCard(item, profile)
+                        }
+                    } else {
+                        ForEach(ChipStore.packs) { pack in
+                            chipCard(pack)
+                        }
                     }
                 }
                 .padding(.vertical, 2)
             }
             .id(shopKind)
-            Text("Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
+            Text(shopKind == nil
+                 ? (chipShop.notice ?? "Çipler hesabına eklenir; Apple ile girersen her cihazda seninle gelir.")
+                 : "Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
                 .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
         .woodPanel(cornerRadius: 16)
         .disabled(account.isBusy)
+    }
+
+    private func chipCard(_ pack: ChipPack) -> some View {
+        let product = chipShop.products[pack.productID]
+        return VStack(spacing: 10) {
+            ZStack {
+                // Çip yığını: paket büyüdükçe daha çok çip.
+                let count = [5_000: 1, 15_000: 2, 50_000: 3, 150_000: 4][pack.chips] ?? 1
+                ForEach(0..<count, id: \.self) { index in
+                    ChipIcon(size: 34)
+                        .offset(x: CGFloat(index) * 14 - CGFloat(count - 1) * 7, y: CGFloat(index % 2) * -6)
+                }
+            }
+            .frame(height: 70)
+            .overlay(alignment: .topTrailing) {
+                if let tag = pack.tag {
+                    Text(tag)
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Theme.wood)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.brass))
+                        .offset(x: 8, y: -6)
+                }
+            }
+            Text("\(pack.chips.formatted()) çip")
+                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.brassLight)
+            Button {
+                Task { await chipShop.purchase(pack, account: account) }
+            } label: {
+                Text(product?.displayPrice ?? "—")
+            }
+            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+            .disabled(product == nil || chipShop.isPurchasing)
+            .opacity(product == nil ? 0.5 : 1)
+        }
+        .padding(12)
+        .frame(width: 170)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
     }
 
     @ViewBuilder private func shopPreview(_ item: ShopItem) -> some View {

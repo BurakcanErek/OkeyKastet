@@ -47,6 +47,8 @@ struct LegalRoutes: RouteCollection {
     <li><b>Misafir girişi:</b> telefonunda rastgele üretilen bir anahtar. Sunucuda yalnızca geri çözülemeyen özeti saklanır.</li>
     <li><b>Oyun bilgileri:</b> çip bakiyen, reytingin, oynadığın ve kazandığın oyun sayısı, sahip olduğun ıstakalar ve
     günlük hediyeyi en son ne zaman aldığın.</li>
+    <li><b>Satın almalar:</b> App Store'dan çip aldığında işlem numarası, paket ve tarih (aynı satın alma iki kez
+    sayılmasın diye). Ödeme bilgilerini yalnızca Apple işler; kart bilgilerini görmeyiz.</li>
     </ul>
     <p>Masadaki hamleler yalnızca oyun sürerken sunucunun belleğinde tutulur ve kaydedilmez.</p>
 

@@ -12,6 +12,7 @@ let package = Package(
         .package(url: "https://github.com/vapor/fluent-sqlite-driver.git", from: "4.8.0"),
         .package(url: "https://github.com/vapor/fluent-postgres-driver.git", from: "2.10.0"),
         .package(url: "https://github.com/vapor/jwt.git", from: "5.0.0"),
+        .package(url: "https://github.com/apple/app-store-server-library-swift.git", from: "6.0.0"),
         .package(path: "../OkeyEngine"),
     ],
     targets: [
@@ -23,6 +24,7 @@ let package = Package(
                 .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
                 .product(name: "FluentPostgresDriver", package: "fluent-postgres-driver"),
                 .product(name: "JWT", package: "jwt"),
+                .product(name: "AppStoreServerLibrary", package: "app-store-server-library-swift"),
                 .product(name: "OkeyEngine", package: "OkeyEngine"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]

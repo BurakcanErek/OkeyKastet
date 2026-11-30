@@ -20,6 +20,8 @@ final class OnlineSession {
     @ObservationIgnored var onState: ((OnlineState) -> Void)?
     @ObservationIgnored var onRejected: ((KastetError) -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
+    /// Masada biri tepki gönderdi (koltuk, tepki sırası).
+    @ObservationIgnored var onReaction: ((Int, Int) -> Void)?
     /// Son hızlı maç sonucu (masa ekranı ve profil izler).
     private(set) var lastResult: MatchResult?
     /// Giriş yapınca alınan oturum anahtarı; her bağlantının ilk mesajı olarak gönderilir.
@@ -141,6 +143,8 @@ final class OnlineSession {
             onState?(state)
         case let .rejected(error):
             onRejected?(error)
+        case let .reaction(seat, index):
+            onReaction?(seat, index)
         case let .failure(text):
             if isReconnecting {
                 // Koltuk artık yok (masa kapanmış): yeniden denemenin anlamı yok.

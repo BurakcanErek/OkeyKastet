@@ -86,7 +86,8 @@ actor Client {
                 send(.failure("Hızlı maç için en az \(Chips.stake) çip gerekir. Günlük hediyeni almayı unutma."))
                 return
             }
-            await services.matchmaker.join(SeatProfile(id: id, name: player.name, avatar: player.avatar), client: self)
+            await services.matchmaker.join(SeatProfile(id: id, name: player.name, avatar: player.avatar, card: player.card),
+                                           client: self)
         case .cancelMatch:
             await services.matchmaker.leave(self)
         case let .rejoin(code, token):
@@ -148,7 +149,7 @@ actor Client {
 
     private func profile(_ id: UUID) async -> SeatProfile? {
         guard let player = await player(id), let id = player.id else { return nil }
-        return SeatProfile(id: id, name: player.name, avatar: player.avatar)
+        return SeatProfile(id: id, name: player.name, avatar: player.avatar, card: player.card)
     }
 
     private func sit(at room: Room, as profile: SeatProfile) async {

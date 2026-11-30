@@ -26,6 +26,8 @@ final class Account {
     private(set) var token: String? = Keychain.read(Keychain.sessionKey)
 
     var isSignedIn: Bool { profile != nil && token != nil }
+    /// Hesap kimliği (App Store satın alımında `appAccountToken`).
+    var accountID: UUID? { profile?.id.flatMap(UUID.init(uuidString:)) }
 
     // MARK: - Giriş
 
@@ -143,6 +145,16 @@ final class Account {
     }
 
     // MARK: - Mağaza
+
+    /// App Store'un imzalı satın alma işlemini sunucuya işletir; çip eklendiyse (ya da daha önce eklenmişse) true.
+    func redeem(_ signedTransaction: String) async -> Bool {
+        guard let fresh = await request({
+            try await self.call("POST", "shop/chips", body: ChipRedemption(signedTransaction: signedTransaction),
+                                as: PlayerProfile.self)
+        }) else { return false }
+        profile = fresh
+        return true
+    }
 
     /// Ürünü çiple satın alır; alınan ürün hemen kullanılır.
     func buy(_ item: ShopItem) async {

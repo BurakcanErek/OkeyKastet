@@ -6,6 +6,8 @@ struct SeatProfile: Sendable {
     let id: UUID
     let name: String
     let avatar: Int
+    /// Masadaki diğer oyuncuların gördüğü profil.
+    let card: PublicProfile
 }
 
 /// Bir masa: davet kodlu özel masa ya da hızlı maç (bahisli, reytingli). Oyunun tek doğru kaynağı burasıdır: hamleler motorla doğrulanır,
@@ -30,6 +32,10 @@ actor Room {
         var timeouts = 0
         /// Oyun sürerken masadan bilerek kalktı: hızlı maçta sonuncu sayılır.
         var forfeited = false
+        /// Açık profil (insan koltuklarında).
+        var card: PublicProfile?
+        /// Son tepkinin zamanı (sık göndermeyi sınırlamak için).
+        var lastReaction: ContinuousClock.Instant?
 
         /// Bu koltukta bir insan oturdu mu (sonradan bot geçmiş olsa da).
         var isHuman: Bool { player != nil }
@@ -85,7 +91,8 @@ actor Room {
     func sit(_ profile: SeatProfile, client: Client) -> (seat: Int, token: String)? {
         guard game == nil, !isRanked, let index = seats.firstIndex(where: { $0 == nil }) else { return nil }
         let token = UUID().uuidString
-        seats[index] = Seat(name: profile.name, avatar: profile.avatar, client: client, player: profile.id, token: token)
+        seats[index] = Seat(name: profile.name, avatar: profile.avatar, client: client, player: profile.id, token: token,
+                            card: profile.card)
         emptyTask?.cancel()
         emptyTask = nil
         return (index, token)
@@ -95,7 +102,7 @@ actor Room {
     func startRanked(_ players: [(profile: SeatProfile, client: Client)]) -> [Int] {
         for (index, entry) in players.enumerated() {
             seats[index] = Seat(name: entry.profile.name, avatar: entry.profile.avatar, client: entry.client,
-                                player: entry.profile.id, token: UUID().uuidString)
+                                player: entry.profile.id, token: UUID().uuidString, card: entry.profile.card)
         }
         handCount = Self.quickHands
         startHand()
@@ -207,6 +214,10 @@ actor Room {
     // MARK: - Hamleler
 
     func handle(_ message: ClientMessage, from seat: Int) {
+        if case let .react(index) = message {
+            react(index, from: seat)
+            return
+        }
         // Hamle gönderen oyuncu artık uzakta değildir.
         if seats[seat]?.timeouts ?? 0 > 0 {
             let wasAway = seats[seat]?.isBot == true
@@ -258,7 +269,7 @@ actor Room {
             self.game = game
             changed()
 
-        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch:
+        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react:
             break
         }
     }
@@ -293,8 +304,23 @@ actor Room {
                 away: rotated(seats.map { $0.map { $0.isHuman && $0.isBot } ?? false }),
                 turnTimeLeft: timeLeft, turnLimit: Self.seconds(Self.turnLimit),
                 avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
-                seatToken: seat?.token ?? "")
+                seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }))
             client.send(.state(state))
+        }
+    }
+
+    // MARK: - Tepkiler
+
+    /// Tepkiyi masadaki herkese iletir; tepki hamle sayılmaz (uzakta olanı geri getirmez).
+    private func react(_ index: Int, from seat: Int) {
+        guard Reactions.all.indices.contains(index), var sender = seats[seat] else { return }
+        let now = ContinuousClock.now
+        if let last = sender.lastReaction, last.duration(to: now) < .seconds(Reactions.cooldown) { return }
+        sender.lastReaction = now
+        seats[seat] = sender
+        let n = Deal.playerCount
+        for (other, receiver) in seats.enumerated() {
+            receiver?.client?.send(.reaction(seat: (seat - other + n) % n, index: index))
         }
     }
 

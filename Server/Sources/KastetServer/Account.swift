@@ -46,7 +46,13 @@ final class Player: Model, @unchecked Sendable {
     var profile: PlayerProfile {
         PlayerProfile(name: name, avatar: avatar, chips: chips, rating: rating, games: games, wins: wins,
                       dailyAvailable: Self.dailyAvailable(lastDaily), isGuest: appleSubject == nil,
-                      owned: owned, equipped: equipped)
+                      owned: owned, equipped: equipped, id: id?.uuidString)
+    }
+
+    /// Masadaki diğer oyuncuların gördüğü profil.
+    var card: PublicProfile {
+        PublicProfile(name: name, avatar: avatar, rating: rating, games: games, wins: wins, equipped: equipped,
+                      badges: Shop.items.filter { $0.unlock != nil && owned.contains($0.id) }.map(\.id))
     }
 
     var owned: [String] {

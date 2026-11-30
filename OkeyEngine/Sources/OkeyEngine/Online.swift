@@ -18,7 +18,7 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case rejoin(code: String, token: String)
     /// Masadan bilerek kalk (bağlantı kopmasından farklı: koltuk beklenmez).
     case leave
-    /// Masa sahibi oyunu başlatır; boş koltuklara bot oturur.
+    /// Masa sahibi oyunu başlatır (dört oyuncu oturmuş olmalı).
     case start(handCount: Int)
     /// Tur: masanın yeni hâli ve yeni çiftler (taş kimlikleri).
     case play(table: [[Int]], pairs: [[Int]])
@@ -26,6 +26,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case pass
     /// El bitince sonraki ele geç.
     case nextHand
+    /// Masaya hazır tepki gönder (`Reactions.all` sırası).
+    case react(Int)
 }
 
 /// Sunucudan uygulamaya.
@@ -42,12 +44,50 @@ public enum ServerMessage: Codable, Sendable {
     case matching(players: Int)
     /// Hızlı maç bitti: çip ve reyting değişimi, güncel profil.
     case result(MatchResult)
+    /// Bir oyuncu tepki gönderdi; koltuk alıcıya göre döndürülmüştür (0 = kendisi).
+    case reaction(seat: Int, index: Int)
+}
+
+/// Masada gönderilebilen hazır tepkiler. Serbest yazı yok: denetim gerekmez.
+public enum Reactions {
+    public static let all = [
+        "👋 Selam", "👏 Bravo", "😄 Güzel oyun", "🔥 Süper",
+        "⏳ Hadi ama", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
+    ]
+    /// Bir oyuncu bu aralıktan sık tepki gönderemez (saniye).
+    public static let cooldown = 2.0
+}
+
+/// Masada başka oyuncuların gördüğü profil: reyting, istatistik, kullandığı süsler ve rozetler.
+public struct PublicProfile: Codable, Sendable, Equatable {
+    public var name: String
+    public var avatar: Int
+    public var rating: Int
+    public var games: Int
+    public var wins: Int
+    /// `ShopKind.rawValue` → sıra.
+    public var equipped: [String: Int]
+    /// Kazanılan (satılmayan) ürünler: rozet olarak gösterilir.
+    public var badges: [String]
+
+    public init(name: String, avatar: Int, rating: Int, games: Int, wins: Int,
+                equipped: [String: Int] = [:], badges: [String] = []) {
+        self.name = name
+        self.avatar = avatar
+        self.rating = rating
+        self.games = games
+        self.wins = wins
+        self.equipped = equipped
+        self.badges = badges
+    }
 }
 
 // MARK: - Profil
 
 /// Oyuncunun hesabı: çip, reyting ve görünüm. Sunucuda saklanır.
 public struct PlayerProfile: Codable, Sendable, Equatable {
+    /// Hesap kimliği (UUID metni); App Store satın alımlarında hesabı göstermek için (`appAccountToken`).
+    public var id: String?
     public var name: String
     /// `AvatarStyle` sırası (renk).
     public var avatar: Int
@@ -65,7 +105,8 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
     public var equipped: [String: Int]
 
     public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
-                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:]) {
+                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:], id: String? = nil) {
+        self.id = id
         self.owned = owned
         self.equipped = equipped
         self.name = name
@@ -149,6 +190,38 @@ public struct ProfileUpdate: Codable, Sendable {
         self.name = name
         self.avatar = avatar
         self.equip = equip
+    }
+}
+
+/// Gerçek parayla satılan çip paketi (App Store'da tüketilebilir ürün). Fiyatı App Store Connect'te belirlenir.
+public struct ChipPack: Sendable, Identifiable, Equatable {
+    public let productID: String
+    public let chips: Int
+    /// Kartta görünen küçük etiket.
+    public let tag: String?
+
+    public var id: String { productID }
+}
+
+public enum ChipStore {
+    public static let packs: [ChipPack] = [
+        ChipPack(productID: "com.burakcanerek.okey101.chips.5000", chips: 5_000, tag: nil),
+        ChipPack(productID: "com.burakcanerek.okey101.chips.15000", chips: 15_000, tag: "En sevilen"),
+        ChipPack(productID: "com.burakcanerek.okey101.chips.50000", chips: 50_000, tag: nil),
+        ChipPack(productID: "com.burakcanerek.okey101.chips.150000", chips: 150_000, tag: "En avantajlı"),
+    ]
+
+    public static func pack(_ productID: String) -> ChipPack? {
+        packs.first { $0.productID == productID }
+    }
+}
+
+/// Satın alınan çipi hesaba işletme isteği (HTTP `POST /shop/chips`): App Store'un imzalı işlemi.
+public struct ChipRedemption: Codable, Sendable {
+    public var signedTransaction: String
+
+    public init(signedTransaction: String) {
+        self.signedTransaction = signedTransaction
     }
 }
 
@@ -310,11 +383,14 @@ public struct OnlineState: Codable, Sendable {
     public var turnTimeLeft: Double?
     /// Turun toplam süresi (saniye), geri sayım halkası için.
     public var turnLimit: Double
+    /// Döndürülmüş sırayla oyuncuların açık profilleri (bot koltuklarında nil).
+    public var profiles: [PublicProfile?]
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
                 turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
-                isRanked: Bool = false, seatToken: String = "") {
+                isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil]) {
+        self.profiles = profiles
         self.seatToken = seatToken
         self.avatars = avatars
         self.isRanked = isRanked
