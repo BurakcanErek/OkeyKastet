@@ -31,6 +31,7 @@ struct TableView: View {
     @State private var showsReactions = false
     /// Sıra bana geçince kısa süre görünen gösterge.
     @State private var showsTurnBanner = false
+    @State private var showsScores = false
     /// Sıra bana her geçişte artar (titreşim için).
     @State private var turnSerial = 0
     /// Profili açılan rakibin koltuğu.
@@ -84,6 +85,13 @@ struct TableView: View {
                               gameActions: .init(onRestart: restartAction, onExit: exit), online: model.isOnline) {
                         model.reloadOptions()
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+
+                if showsScores {
+                    ScoreBoard(model: model) {
+                        withAnimation(.snappy(duration: 0.25)) { showsScores = false }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
@@ -156,13 +164,21 @@ struct TableView: View {
             Spacer()
             TopPlayerPill(model: model, drag: drag, player: 2, onTap: openProfile)
             Spacer()
-            HStack(spacing: 4) {
-                Text("Toplam").foregroundStyle(Theme.muted)
-                Text("\(model.totals[GameModel.human])").monospacedDigit()
+            // Dokununca skor tablosu açılır.
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { showsScores = true }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "list.number").foregroundStyle(Theme.brass)
+                    Text("Skor").foregroundStyle(Theme.muted)
+                    Text("\(model.totals[GameModel.human])").monospacedDigit().foregroundStyle(Theme.cream)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.muted)
+                }
+                .font(.system(size: 12, weight: .bold))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .woodPanel(cornerRadius: 10, highlighted: showsScores)
             }
-            .font(.system(size: 12, weight: .bold))
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .woodPanel(cornerRadius: 10)
+            .accessibilityLabel("Skor tablosu")
         }
         .frame(height: 34)
     }
@@ -1041,5 +1057,95 @@ private struct TurnBanner: View {
                 configuration.icon.font(.system(size: 8, weight: .heavy))
             }
         }
+    }
+}
+
+// MARK: - Skor tablosu
+
+/// Oyun sırasında açılan skor tablosu: her elin puanı ve toplam, en düşük toplam önde.
+private struct ScoreBoard: View {
+    let model: GameModel
+    let onClose: () -> Void
+
+    var body: some View {
+        let totals = model.totals
+        let history = model.handHistory
+        // Kayıttan devam ya da masaya dönüş: kaydı olmayan eller tek sütunda.
+        let missing = zip(totals, history.reduce([0, 0, 0, 0]) { zip($0, $1).map(+) }).map(-)
+        let hasMissing = missing.contains { $0 != 0 }
+        let order = (0..<4).sorted { (totals[$0], $0) < (totals[$1], $1) }
+        let best = totals.min() ?? 0
+
+        ZStack {
+            Color.black.opacity(0.5).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(spacing: 12) {
+                HStack {
+                    Text("Skor tablosu").font(Theme.display(20)).foregroundStyle(Theme.brass)
+                    Spacer()
+                    Text("El \(model.handNumber) / \(model.handCount)")
+                        .font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.muted)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(.white.opacity(0.08)))
+                    }
+                    .accessibilityLabel("Kapat")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Grid(alignment: .center, horizontalSpacing: 16, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Oyuncu").gridColumnAlignment(.leading)
+                            if hasMissing { Text("Önceki") }
+                            ForEach(history.indices, id: \.self) { index in
+                                Text("\(model.handNumber - history.count + index). el")
+                            }
+                            Text("Toplam")
+                        }
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(Theme.muted)
+                        Divider().overlay(Theme.woodEdge)
+                        ForEach(order, id: \.self) { player in
+                            let leading = totals[player] == best
+                            GridRow {
+                                HStack(spacing: 8) {
+                                    Text("\(order.firstIndex(of: player)! + 1)")
+                                        .font(.system(size: 11, weight: .heavy))
+                                        .foregroundStyle(leading ? Theme.wood : Theme.muted)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(leading ? Theme.brass : .clear))
+                                    Avatar(name: model.names[player], size: 24, style: model.avatars[player])
+                                    Text(player == GameModel.human ? "\(model.names[player]) (sen)" : model.names[player])
+                                        .lineLimit(1)
+                                }
+                                if hasMissing { Text("\(missing[player])").foregroundStyle(Theme.muted) }
+                                ForEach(history.indices, id: \.self) { index in
+                                    Text("\(history[index][player])").foregroundStyle(score(history[index][player]))
+                                }
+                                Text("\(totals[player])")
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(leading ? Theme.brassLight : Theme.cream)
+                            }
+                            .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+                Text(history.isEmpty && !hasMissing
+                     ? "İlk el sürüyor; eller bittikçe puanlar burada birikir. En düşük toplam kazanır."
+                     : "En düşük toplam kazanır; eli bitiren eksi puan alır, ötekilere elinde kalan taşlar yazılır.")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
+            .padding(18)
+            .frame(maxWidth: 560)
+            .woodPanel(cornerRadius: 18)
+            .padding(.horizontal, 30)
+        }
+    }
+
+    /// Eksi puan iyi (yeşil), yüksek puan kötü (kırmızımsı).
+    private func score(_ value: Int) -> Color {
+        value < 0 ? Color(hex: 0x7FD39A) : value >= 100 ? Color(hex: 0xF08A7E) : Theme.cream
     }
 }

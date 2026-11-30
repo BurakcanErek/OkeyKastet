@@ -24,6 +24,8 @@ final class GameModel {
     var message: String?
     /// Önceki ellerin toplam puanları.
     private(set) var totals = [0, 0, 0, 0]
+    /// Biten ellerin puanları (skor tablosu için). Kayıttan ya da masaya sonradan dönülünce eksik olabilir.
+    private(set) var handHistory: [[Int]] = []
     private(set) var handNumber = 1
 
     /// Masanın taslağı (sıra sendeyken düzenlenir; değilse masanın kendisi).
@@ -126,6 +128,9 @@ final class GameModel {
         game = state.game
         onlineState = state
         turnDeadline = state.turnTimeLeft.map { Date.now.addingTimeInterval($0) }
+        if newHand, state.handNumber == handNumber + 1 {
+            handHistory.append(zip(state.totals, totals).map(-))
+        }
         totals = state.totals
         handNumber = state.handNumber
         if newHand {
@@ -672,7 +677,10 @@ final class GameModel {
             return
         }
         botTask?.cancel()
-        if let outcome { totals = zip(totals, outcome.scores).map(+) }
+        if let outcome {
+            handHistory.append(outcome.scores)
+            totals = zip(totals, outcome.scores).map(+)
+        }
         handNumber += 1
         dealer = (dealer + 1) % 4
         game = KastetGame(deal: Deal.make(dealer: dealer, using: &rng))
