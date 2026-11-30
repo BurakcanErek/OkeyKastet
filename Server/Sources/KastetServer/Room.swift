@@ -61,7 +61,6 @@ actor Room {
     private var emptyTask: Task<Void, Never>?
     private let onEmpty: @Sendable () async -> Void
 
-    private static let botNames = ["Ayşe", "Elif", "Mert", "Can"]
     private static let botDelay: Duration = .milliseconds(Int(ProcessInfo.processInfo.environment["BOT_DELAY_MS"] ?? "") ?? 900)
     /// Hızlı maçın el sayısı; denemede `QUICK_HANDS` ile değiştirilebilir.
     private static let quickHands = Int(ProcessInfo.processInfo.environment["QUICK_HANDS"] ?? "") ?? Chips.quickHands
@@ -217,11 +216,12 @@ actor Room {
         switch message {
         case let .start(count):
             guard seat == hostSeat, game == nil, !isRanked else { return }
-            handCount = [1, 3, 5, 7].contains(count) ? count : 5
-            var unused = Self.botNames.filter { name in !seats.contains { $0?.name == name } }
-            for index in seats.indices where seats[index] == nil {
-                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
+            // Arkadaş masası yalnızca dört gerçek oyuncuyla başlar; boş koltuğa bot oturmaz.
+            guard !seats.contains(where: { $0 == nil }) else {
+                seats[seat]?.client?.send(.failure("Oyun dört oyuncu toplanınca başlar."))
+                return
             }
+            handCount = [1, 3, 5, 7].contains(count) ? count : 5
             // Bekleme odasında kopan oyuncular artık oyunda: yerlerinde bot oynar, dönebilirler.
             lobbyGrace.values.forEach { $0.cancel() }
             lobbyGrace = [:]

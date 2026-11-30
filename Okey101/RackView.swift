@@ -10,6 +10,8 @@ struct RackView: View {
     let tileSize: CGFloat
     /// Taşlar yuva değiştirirken (dizme, sürükleme) yeni yerlerine kayarak gitsin.
     @Namespace private var rackSpace
+    /// Mağazadan seçilen ıstaka görünüşü.
+    @AppStorage(RackSkin.storageKey) private var style = 0
 
     var body: some View {
         VStack(spacing: 7) {
@@ -22,15 +24,17 @@ struct RackView: View {
                 .padding(.bottom, 3)
                 .overlay(alignment: .bottom) {
                     // Pervaz: taşların oturduğu koyu çıta.
-                    Rectangle().fill(Theme.woodPanel).frame(height: 3)
+                    Rectangle().fill(skin.ledge).frame(height: 3)
                 }
             }
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
         .padding(.bottom, 12)
-        .background(RackWood())
+        .background(RackBody(skin: skin))
     }
+
+    private var skin: RackSkin { RackSkin.skin(style) }
 
     @ViewBuilder private func slot(_ index: Int) -> some View {
         let id = model.slots[index]
@@ -60,38 +64,5 @@ private struct SlotHighlight: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 5)
             .fill(drag.hovered == .slot(index) ? Theme.brass.opacity(0.45) : .black.opacity(0.08))
-    }
-}
-
-/// Ceviz damarlı ıstaka gövdesi.
-private struct RackWood: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(Theme.rackMid)
-            .overlay {
-                // Damarlar: ince, düzensiz aralıklı dikey çizgiler.
-                Canvas { context, size in
-                    var x: CGFloat = 0
-                    var step = 0
-                    while x < size.width {
-                        let width: CGFloat = [1.5, 3, 2, 4, 1][step % 5]
-                        let color = step % 3 == 0 ? Theme.rackLight : Theme.rackDark
-                        context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)),
-                                     with: .color(color.opacity(0.55)))
-                        x += width + [4, 6, 3, 7, 5][step % 5]
-                        step += 1
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-            // Üstte ışık, altta gölge: kalın bir tahta hissi.
-            .overlay(alignment: .top) {
-                RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.12)).frame(height: 2).padding(.horizontal, 6)
-            }
-            .overlay(alignment: .bottom) {
-                UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
-                    .fill(.black.opacity(0.3)).frame(height: 5)
-            }
-            .shadow(color: .black.opacity(0.45), radius: 10, y: 8)
     }
 }

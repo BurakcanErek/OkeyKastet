@@ -13,8 +13,13 @@ struct OnlineView: View {
     @State private var code = ""
     @State private var handCount = GameOptions.current().handCount
     @State private var nameDraft = ""
-    @State private var picksAvatar = false
+    @State private var editsProfile = false
+    @State private var joinsByCode = false
+    @State private var showsShop = false
+    /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
+    @State private var pendingPurchase: Int?
     @FocusState private var editsName: Bool
+    @FocusState private var editsCode: Bool
 
     var body: some View {
         ZStack {
@@ -26,6 +31,10 @@ struct OnlineView: View {
                     .transition(.opacity)
                 if case let .matching(players) = session.phase {
                     MatchingPanel(players: players) { session.cancelMatch() }
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+                if editsProfile, let profile = account.profile {
+                    profileEditor(profile)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
             }
@@ -55,9 +64,21 @@ struct OnlineView: View {
         Task { await account.refresh() }
     }
 
+    /// Geri: masadaysak (bekleme odası, bağlanma) masadan kalkıp profile döner; profildeyken menüye.
     private func leave() {
-        session.disconnect()
-        onExit()
+        switch session.phase {
+        case .lobby, .connecting:
+            withAnimation(.snappy(duration: 0.25)) { session.disconnect() }
+            Task { await account.refresh() }
+        default:
+            if showsShop {
+                withAnimation(.snappy(duration: 0.25)) { showsShop = false }
+                pendingPurchase = nil
+                return
+            }
+            session.disconnect()
+            onExit()
+        }
     }
 
     // MARK: - Ekranlar
@@ -74,7 +95,11 @@ struct OnlineView: View {
                 case let .lobby(lobby):
                     waitingRoom(lobby)
                 default:
-                    home(profile)
+                    if showsShop {
+                        shop(profile)
+                    } else {
+                        home(profile)
+                    }
                 }
             } else {
                 signIn
@@ -100,23 +125,22 @@ struct OnlineView: View {
                     .padding(.horizontal, 12).frame(height: 32)
                     .woodPanel(cornerRadius: 10)
             }
+            .frame(width: 110, alignment: .leading)
             Spacer()
-            Text("Çevrimiçi").font(Theme.display(22)).foregroundStyle(Theme.brass)
+            Text(showsShop ? "Mağaza" : "Çevrimiçi").font(Theme.display(22)).foregroundStyle(Theme.brass)
             Spacer()
-            if account.isSignedIn && session.phase == .idle || account.isSignedIn && failure != nil {
-                Button {
-                    account.signOut()
-                    session.authToken = nil
-                } label: {
-                    Text("Çıkış yap")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 12).frame(width: 90, height: 32)
-                        .woodPanel(cornerRadius: 10)
+            Group {
+                if account.isSignedIn, !showsShop, session.phase == .idle || failure != nil {
+                    Button { withAnimation(.snappy(duration: 0.25)) { showsShop = true } } label: {
+                        Label("Mağaza", systemImage: "bag.fill")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.brass)
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .woodPanel(cornerRadius: 10)
+                    }
                 }
-            } else {
-                Color.clear.frame(width: 90, height: 1)
             }
+            .frame(width: 110, alignment: .trailing)
         }
     }
 
@@ -172,99 +196,86 @@ struct OnlineView: View {
     // MARK: Profil
 
     private func home(_ profile: PlayerProfile) -> some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                profileCard(profile)
+        HStack(alignment: .top, spacing: 14) {
+            profileCard(profile)
+                .frame(width: 280)
+            VStack(spacing: 12) {
+                quickMatchButton(profile)
                 friendsCard
             }
-            quickMatchButton(profile)
+            .frame(maxWidth: .infinity)
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func profileCard(_ profile: PlayerProfile) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Button { withAnimation(.snappy) { picksAvatar.toggle() } } label: {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { withAnimation(.snappy(duration: 0.25)) { editsProfile = true } } label: {
+                HStack(spacing: 12) {
                     Avatar(name: profile.name, size: 52, style: profile.avatar)
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: "paintpalette.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Theme.wood)
-                                .padding(4)
-                                .background(Circle().fill(Theme.brass))
-                                .offset(x: 4, y: 4)
-                        }
-                }
-                .accessibilityLabel("Avatar rengini değiştir")
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        TextField("", text: $nameDraft)
-                            .font(Theme.display(19))
-                            .foregroundStyle(Theme.brassLight)
-                            .focused($editsName)
-                            .submitLabel(.done)
-                            .onSubmit(saveName)
-                            .onChange(of: nameDraft) { if nameDraft.count > 12 { nameDraft = String(nameDraft.prefix(12)) } }
-                            .onChange(of: editsName) { if !editsName { saveName() } }
-                        Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(profile.name)
+                            .font(Theme.display(21)).foregroundStyle(Theme.brassLight)
+                            .lineLimit(1)
+                        Label(profile.isGuest ? "Misafir · düzenle" : "Profili düzenle", systemImage: "pencil")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.muted)
                     }
-                    HStack(spacing: 8) {
-                        Label("\(profile.rating)", systemImage: "chart.line.uptrend.xyaxis")
-                            .foregroundStyle(Theme.brass)
-                        Text("\(profile.games) oyun · \(profile.wins) galibiyet").foregroundStyle(Theme.muted)
-                        if profile.isGuest {
-                            Text("Misafir")
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Capsule().strokeBorder(Theme.muted.opacity(0.6)))
-                                .foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
-            if picksAvatar {
+            .buttonStyle(.plain)
+
+            HStack(spacing: 8) {
+                statTile("Reyting", profile.rating)
+                statTile("Oyun", profile.games)
+                statTile("Galibiyet", profile.wins)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    ForEach(Avatar.styles.indices, id: \.self) { style in
-                        Button {
-                            Task { await account.update(avatar: style) }
-                        } label: {
-                            Circle().fill(Avatar.styles[style])
-                                .frame(width: 24, height: 24)
-                                .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: profile.avatar == style ? 2.5 : 0).padding(-3))
-                        }
-                    }
+                    ChipIcon(size: 26)
+                    Text(profile.chips, format: .number)
+                        .font(.system(size: 28, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.brassLight)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: profile.chips)
+                    Text("çip").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.muted)
                 }
-                .padding(.leading, 4)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-            Rectangle().fill(Theme.woodEdge.opacity(0.5)).frame(height: 1)
-            HStack(spacing: 10) {
-                ChipIcon(size: 24)
-                Text(profile.chips, format: .number)
-                    .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Theme.brassLight)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: profile.chips)
-                Text("çip").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted)
-                Spacer()
                 if profile.dailyAvailable {
                     Button {
                         Task { await account.claimDaily() }
                     } label: {
-                        Label("+\(Chips.daily) günlük", systemImage: "gift.fill")
+                        Label("Günlük hediye  +\(Chips.daily)", systemImage: "gift.fill")
                     }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 34))
-                    .frame(width: 140)
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
                 } else {
-                    Text("Günlük hediye yarın")
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                    DailyCountdown { Task { await account.refresh() } }
+                        .frame(height: 38)
                 }
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
         .woodPanel(cornerRadius: 16)
         .disabled(account.isBusy)
+    }
+
+    private func statTile(_ title: String, _ value: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(value, format: .number)
+                .font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(Theme.cream)
+            Text(title)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.22)))
     }
 
     private func saveName() {
@@ -277,68 +288,246 @@ struct OnlineView: View {
     }
 
     private var friendsCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            sectionTitle("Arkadaşlarınla")
-            Button { session.create() } label: {
-                Label("Masa kur", systemImage: "plus.circle.fill")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.3.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.brass)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Arkadaşlarınla oyna").font(Theme.display(18)).foregroundStyle(Theme.cream)
+                    Text("4 kişi dolunca başlar · çip ve reyting değişmez")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                }
             }
-            .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
-            HStack(spacing: 8) {
-                TextField("", text: $code, prompt: Text("KOD").foregroundStyle(Theme.muted.opacity(0.5)))
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .tracking(6)
-                    .multilineTextAlignment(.center)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .onChange(of: code) { code = String(code.uppercased().prefix(4)) }
-                    .frame(height: 40)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                Button("Katıl") { session.join(code: code) }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
-                    .frame(width: 76)
-                    .disabled(code.count != 4)
+            if joinsByCode {
+                HStack(spacing: 8) {
+                    TextField("", text: $code, prompt: Text("KOD").foregroundStyle(Theme.muted.opacity(0.5)))
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .tracking(6)
+                        .multilineTextAlignment(.center)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .focused($editsCode)
+                        .onChange(of: code) { code = String(code.uppercased().prefix(4)) }
+                        .frame(height: 42)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
+                    Button("Katıl") { session.join(code: code) }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 42))
+                        .frame(width: 80)
+                        .disabled(code.count != 4)
+                        .opacity(code.count == 4 ? 1 : 0.55)
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { joinsByCode = false; code = "" }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                    .frame(width: 46)
+                }
+                .transition(.opacity)
+            } else {
+                HStack(spacing: 10) {
+                    Button { session.create() } label: {
+                        Label("Masa kur", systemImage: "plus")
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { joinsByCode = true }
+                        editsCode = true
+                    } label: {
+                        Label("Koda katıl", systemImage: "number")
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                }
+                .transition(.opacity)
             }
-            Text("Özel masada çip ve reyting değişmez; boş koltuklara bot oturur.")
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .frame(width: 250, alignment: .leading)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .woodPanel(cornerRadius: 16)
     }
 
     private func quickMatchButton(_ profile: PlayerProfile) -> some View {
         let canPlay = profile.chips >= Chips.stake
         return Button { session.quickMatch() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "bolt.fill").font(.system(size: 18, weight: .heavy))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Hızlı maç").font(Theme.display(19))
+            HStack(spacing: 14) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 22, weight: .heavy))
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(.black.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hızlı maç").font(Theme.display(24))
                     Text(canPlay
-                         ? "4 oyuncu · \(Chips.quickHands) el · giriş \(Chips.stake) çip"
-                         : "En az \(Chips.stake) çip gerekir — günlük hediyeni al")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                         ? "4 oyuncu · \(Chips.quickHands) el · kazanan çipleri alır"
+                         : "En az \(Chips.stake) çip gerekir")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
                         .opacity(0.75)
                 }
                 Spacer()
                 HStack(spacing: 4) {
-                    ChipIcon(size: 16)
-                    Text("\(Chips.stake)").font(.system(size: 15, weight: .heavy, design: .rounded))
+                    ChipIcon(size: 18)
+                    Text("\(Chips.stake)").font(.system(size: 17, weight: .heavy, design: .rounded))
                 }
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Capsule().fill(.black.opacity(0.12)))
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
         }
-        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 54))
+        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 84))
         .disabled(!canPlay)
         .opacity(canPlay ? 1 : 0.6)
+    }
+
+    // MARK: Mağaza
+
+    private func shop(_ profile: PlayerProfile) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Istakalar").font(Theme.display(20)).foregroundStyle(Theme.brassLight)
+                    Text("Aldığın ıstaka hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                }
+                Spacer()
+                HStack(spacing: 6) {
+                    ChipIcon(size: 20)
+                    Text(profile.chips, format: .number)
+                        .font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.brassLight)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: profile.chips)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(.black.opacity(0.25)))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Shop.racks) { item in
+                        shopCard(item, profile)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .woodPanel(cornerRadius: 16)
+        .disabled(account.isBusy)
+    }
+
+    private func shopCard(_ item: RackItem, _ profile: PlayerProfile) -> some View {
+        let equipped = profile.rack == item.id
+        let owned = profile.racks.contains(item.id)
+        let affordable = profile.chips >= item.price
+        let confirming = pendingPurchase == item.id
+        return VStack(spacing: 10) {
+            RackPreview(skin: RackSkin.skin(item.id))
+                .frame(height: 70)
+            Text(item.name)
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.cream)
+            Group {
+                if equipped {
+                    Label("Kullanılıyor", systemImage: "checkmark")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.brass)
+                        .frame(height: 38)
+                } else if owned {
+                    Button("Kullan") { Task { await account.update(rack: item.id) } }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 38))
+                } else {
+                    Button {
+                        if confirming {
+                            pendingPurchase = nil
+                            Task { await account.buy(rack: item.id) }
+                        } else {
+                            withAnimation(.snappy(duration: 0.2)) { pendingPurchase = item.id }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if confirming { Text("Satın al ·") }
+                            ChipIcon(size: 15)
+                            Text(item.price, format: .number)
+                        }
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: confirming ? .brass : .wood, height: 38))
+                    .disabled(!affordable)
+                    .opacity(affordable ? 1 : 0.5)
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 196)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(equipped ? Theme.brass : .clear, lineWidth: 2))
+    }
+
+    // MARK: Profil düzenleme
+
+    private func profileEditor(_ profile: PlayerProfile) -> some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+                .onTapGesture { closeEditor() }
+            VStack(spacing: 14) {
+                Text("Profil").font(Theme.display(22)).foregroundStyle(Theme.brass)
+                HStack(spacing: 14) {
+                    Avatar(name: nameDraft.isEmpty ? profile.name : nameDraft, size: 60, style: profile.avatar)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Ad").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                        TextField("", text: $nameDraft)
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.cream)
+                            .focused($editsName)
+                            .submitLabel(.done)
+                            .onSubmit(saveName)
+                            .onChange(of: nameDraft) { if nameDraft.count > 12 { nameDraft = String(nameDraft.prefix(12)) } }
+                            .padding(.horizontal, 12).frame(height: 40)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.25)))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.woodEdge, lineWidth: 1))
+                    }
+                }
+                HStack(spacing: 10) {
+                    ForEach(Avatar.styles.indices, id: \.self) { style in
+                        Button {
+                            Task { await account.update(avatar: style) }
+                        } label: {
+                            Circle().fill(Avatar.styles[style])
+                                .frame(width: 26, height: 26)
+                                .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: profile.avatar == style ? 2.5 : 0).padding(-3))
+                        }
+                    }
+                }
+                Button("Tamam", action: closeEditor)
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 42))
+                Button {
+                    closeEditor()
+                    account.signOut()
+                    session.authToken = nil
+                } label: {
+                    Text(profile.isGuest ? "Misafir hesabından çık" : "Hesaptan çık")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(20)
+            .frame(width: 340)
+            .woodPanel(cornerRadius: 18)
+            .disabled(account.isBusy)
+        }
+    }
+
+    private func closeEditor() {
+        saveName()
+        editsName = false
+        withAnimation(.snappy(duration: 0.25)) { editsProfile = false }
     }
 
     // MARK: Bekleme odası
 
     private func waitingRoom(_ lobby: OnlineLobby) -> some View {
         let isHost = lobby.seat == lobby.hostSeat
+        let missing = lobby.names.filter { $0 == nil }.count
         return HStack(alignment: .top, spacing: 24) {
             VStack(spacing: 8) {
                 sectionTitle("Masa kodu")
@@ -371,7 +560,7 @@ struct OnlineView: View {
                             }
                         } else {
                             Image(systemName: "person.crop.circle.dashed").font(.system(size: 20)).foregroundStyle(Theme.muted)
-                            Text("Boş — başlayınca bot oturur").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
+                            Text("Boş — arkadaşın bekleniyor").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -384,11 +573,15 @@ struct OnlineView: View {
                         }
                     }
                     Button { session.send(.start(handCount: handCount)) } label: {
-                        Label("Oyunu başlat", systemImage: "play.fill")
+                        Label(missing == 0 ? "Oyunu başlat" : "\(missing) oyuncu bekleniyor",
+                              systemImage: missing == 0 ? "play.fill" : "hourglass")
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
+                    .disabled(missing > 0)
+                    .opacity(missing > 0 ? 0.55 : 1)
                 } else {
-                    Text("Masa sahibinin oyunu başlatması bekleniyor…")
+                    Text(missing == 0 ? "Masa sahibinin oyunu başlatması bekleniyor…"
+                                      : "Masa dolunca oyun başlayabilir (\(missing) kişi eksik).")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
                 }
             }
@@ -453,5 +646,46 @@ private struct MatchingPanel: View {
             .frame(width: 340)
             .woodPanel(cornerRadius: 18)
         }
+    }
+}
+
+/// Bir sonraki günlük hediyeye kalan süre. Hediye Türkiye saatiyle gece yarısı yenilenir;
+/// süre dolunca `onReady` çağrılır (profil tazelenir, düğme görünür).
+private struct DailyCountdown: View {
+    var onReady: () -> Void
+    @State private var target = DailyCountdown.nextReset()
+    @State private var fired = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = max(0, Int(target.timeIntervalSince(context.date).rounded(.up)))
+            HStack(spacing: 6) {
+                Image(systemName: "gift.fill").font(.system(size: 12))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Sonraki hediye")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(Self.format(left))
+                        .font(.system(size: 15, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.brassLight)
+                }
+            }
+            .foregroundStyle(Theme.muted)
+            .onChange(of: left == 0) { _, done in
+                guard done, !fired else { return }
+                fired = true
+                onReady()
+            }
+        }
+    }
+
+    private static func format(_ seconds: Int) -> String {
+        String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+
+    static func nextReset(now: Date = .now) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!
+        return calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0),
+                                 matchingPolicy: .nextTime) ?? now.addingTimeInterval(86_400)
     }
 }

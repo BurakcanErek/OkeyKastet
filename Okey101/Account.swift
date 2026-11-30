@@ -6,7 +6,10 @@ import Security
 /// Oturum anahtarı ve misafir anahtarı Anahtar Zinciri'nde saklanır.
 @MainActor @Observable
 final class Account {
-    private(set) var profile: PlayerProfile?
+    private(set) var profile: PlayerProfile? {
+        // Seçili ıstaka cihazda da tutulur: oyun ekranı ve çevrimdışı oyun oradan okur.
+        didSet { if let rack = profile?.rack { UserDefaults.standard.set(rack, forKey: RackSkin.storageKey) } }
+    }
     /// Sunucuyla konuşulurken (giriş, kaydetme...).
     private(set) var isBusy = false
     /// Son hata (kullanıcıya gösterilir).
@@ -75,8 +78,18 @@ final class Account {
 
     // MARK: - Profil
 
-    func update(name: String? = nil, avatar: Int? = nil) async {
-        await request { try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar), as: PlayerProfile.self) }
+    func update(name: String? = nil, avatar: Int? = nil, rack: Int? = nil) async {
+        await request {
+            try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar, rack: rack), as: PlayerProfile.self)
+        }
+        .map { profile = $0 }
+    }
+
+    // MARK: - Mağaza
+
+    /// Istakayı çiple satın alır; alınan ıstaka hemen kullanılır.
+    func buy(rack: Int) async {
+        await request { try await self.call("POST", "shop/buy", body: Purchase(rack: rack), as: PlayerProfile.self) }
             .map { profile = $0 }
     }
 
@@ -134,7 +147,7 @@ final class Account {
         }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401, path.hasPrefix("me") { throw Unauthorized() }
+        if status == 401, path.hasPrefix("me") || path.hasPrefix("shop") { throw Unauthorized() }
         guard (200..<300).contains(status) else {
             throw (try? JSONDecoder().decode(ServerError.self, from: data)) ?? ServerError(reason: "Sunucu hatası (\(status)).")
         }

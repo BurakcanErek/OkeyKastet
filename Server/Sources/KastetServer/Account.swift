@@ -20,6 +20,9 @@ final class Player: Model, @unchecked Sendable {
     @Field(key: "games") var games: Int
     @Field(key: "wins") var wins: Int
     @OptionalField(key: "last_daily") var lastDaily: Date?
+    /// Sahip olunan ıstakalar, virgülle: "0,3,5".
+    @Field(key: "racks") var ownedRacks: String
+    @Field(key: "rack") var rack: Int
     @Timestamp(key: "created_at", on: .create) var createdAt: Date?
 
     init() {}
@@ -32,11 +35,19 @@ final class Player: Model, @unchecked Sendable {
         games = 0
         wins = 0
         sessionTokenHash = ""
+        ownedRacks = "0"
+        rack = 0
     }
 
     var profile: PlayerProfile {
         PlayerProfile(name: name, avatar: avatar, chips: chips, rating: rating, games: games, wins: wins,
-                      dailyAvailable: Self.dailyAvailable(lastDaily), isGuest: appleSubject == nil)
+                      dailyAvailable: Self.dailyAvailable(lastDaily), isGuest: appleSubject == nil,
+                      racks: racks, rack: rack)
+    }
+
+    var racks: [Int] {
+        get { Array(Set([0] + ownedRacks.split(separator: ",").compactMap { Int($0) })).sorted() }
+        set { ownedRacks = Set(newValue + [0]).sorted().map(String.init).joined(separator: ",") }
     }
 
     /// Günlük hediye Türkiye saatine göre her takvim gününde bir kez alınır.
@@ -77,6 +88,20 @@ struct CreatePlayers: AsyncMigration {
 
     func revert(on database: Database) async throws {
         try await database.schema(Player.schema).delete()
+    }
+}
+
+/// Mağaza: sahip olunan ve kullanılan ıstaka.
+struct AddRacks: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        // SQLite tek ALTER'da tek sütun ekler.
+        try await database.schema(Player.schema).field("racks", .string, .required, .sql(.default("0"))).update()
+        try await database.schema(Player.schema).field("rack", .int, .required, .sql(.default(0))).update()
+    }
+
+    func revert(on database: Database) async throws {
+        try await database.schema(Player.schema).deleteField("racks").update()
+        try await database.schema(Player.schema).deleteField("rack").update()
     }
 }
 
@@ -129,6 +154,7 @@ struct AccountRoutes: RouteCollection {
         me.get(use: profile)
         me.patch(use: update)
         me.post("daily", use: daily)
+        routes.grouped("shop").post("buy", use: buy)
     }
 
     func guest(req: Request) async throws -> AuthResponse {
@@ -172,6 +198,10 @@ struct AccountRoutes: RouteCollection {
         let body = try req.content.decode(ProfileUpdate.self)
         if let name = Player.cleanName(body.name) { player.name = name }
         if let avatar = body.avatar, (0..<8).contains(avatar) { player.avatar = avatar }
+        if let rack = body.rack {
+            guard player.racks.contains(rack) else { throw Abort(.forbidden, reason: "Bu ıstakaya sahip değilsin.") }
+            player.rack = rack
+        }
         try await player.save(on: req.db)
         return player.profile
     }
@@ -185,6 +215,29 @@ struct AccountRoutes: RouteCollection {
         player.lastDaily = .now
         try await player.save(on: req.db)
         return player.profile
+    }
+}
+
+extension AccountRoutes {
+    /// Istaka satın alır ve hemen kullanır. Çip düşümü bir işlemde yapılır.
+    func buy(req: Request) async throws -> PlayerProfile {
+        let id = try await req.player().requireID()
+        let body = try req.content.decode(Purchase.self)
+        guard let item = Shop.rack(body.rack) else { throw Abort(.notFound, reason: "Böyle bir ürün yok.") }
+        return try await req.db.transaction { db in
+            guard let player = try await Player.find(id, on: db) else { throw Abort(.unauthorized) }
+            guard !player.racks.contains(item.id) else {
+                throw Abort(.conflict, reason: "Bu ıstaka zaten sende.")
+            }
+            guard player.chips >= item.price else {
+                throw Abort(.paymentRequired, reason: "Çipin yetmiyor: \(item.price) çip gerekir.")
+            }
+            player.chips -= item.price
+            player.racks.append(item.id)
+            player.rack = item.id
+            try await player.save(on: db)
+            return player.profile
+        }
     }
 }
 

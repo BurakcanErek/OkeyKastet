@@ -59,9 +59,15 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
     public var dailyAvailable: Bool
     /// Misafir hesabı (telefona bağlı; uygulama silinirse kaybolur).
     public var isGuest: Bool
+    /// Sahip olunan ıstakalar (`Shop.racks` kimlikleri); varsayılan ıstaka (0) hep vardır.
+    public var racks: [Int]
+    /// Kullanılan ıstaka.
+    public var rack: Int
 
     public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
-                dailyAvailable: Bool, isGuest: Bool) {
+                dailyAvailable: Bool, isGuest: Bool, racks: [Int] = [0], rack: Int = 0) {
+        self.racks = racks
+        self.rack = rack
         self.name = name
         self.avatar = avatar
         self.chips = chips
@@ -116,10 +122,46 @@ public struct AuthResponse: Codable, Sendable {
 public struct ProfileUpdate: Codable, Sendable {
     public var name: String?
     public var avatar: Int?
+    /// Kullanılacak ıstaka (sahip olunmalı).
+    public var rack: Int?
 
-    public init(name: String?, avatar: Int?) {
+    public init(name: String? = nil, avatar: Int? = nil, rack: Int? = nil) {
         self.name = name
         self.avatar = avatar
+        self.rack = rack
+    }
+}
+
+/// Mağazadan satın alma isteği (HTTP `POST /shop/buy`).
+public struct Purchase: Codable, Sendable {
+    public var rack: Int
+
+    public init(rack: Int) {
+        self.rack = rack
+    }
+}
+
+/// Mağazada çiple satılan bir ıstaka. Görünüşü uygulamada, kimliğe göre çizilir.
+public struct RackItem: Sendable, Identifiable, Equatable {
+    public let id: Int
+    public let name: String
+    public let price: Int
+}
+
+/// Mağaza kataloğu (fiyatları sunucu uygular).
+public enum Shop {
+    public static let racks: [RackItem] = [
+        RackItem(id: 0, name: "Ceviz", price: 0),
+        RackItem(id: 1, name: "Akçaağaç", price: 1_500),
+        RackItem(id: 2, name: "Maun", price: 2_000),
+        RackItem(id: 3, name: "Abanoz", price: 3_000),
+        RackItem(id: 4, name: "Zümrüt", price: 5_000),
+        RackItem(id: 5, name: "Sedef kakma", price: 7_500),
+        RackItem(id: 6, name: "Altın varak", price: 12_000),
+    ]
+
+    public static func rack(_ id: Int) -> RackItem? {
+        racks.first { $0.id == id }
     }
 }
 
