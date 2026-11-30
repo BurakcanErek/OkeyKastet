@@ -5,6 +5,7 @@ struct RootView: View {
     /// Her yeni oyun yeni bir kimlik alır; masa sıfırdan kurulur.
     @State private var gameID: UUID?
     @State private var resumes = false
+    @State private var showsOnline = false
     @State private var showsIntro = true
 
     var body: some View {
@@ -13,6 +14,9 @@ struct RootView: View {
                 IntroView { withAnimation(.easeInOut(duration: 0.45)) { showsIntro = false } }
                     .transition(.opacity)
                     .zIndex(1)
+            } else if showsOnline {
+                OnlineView { withAnimation { showsOnline = false } }
+                    .transition(.opacity)
             } else if let gameID {
                 TableView(resume: resumes,
                           onExit: { withAnimation { self.gameID = nil } },
@@ -21,7 +25,8 @@ struct RootView: View {
                     .transition(.opacity)
             } else {
                 MenuView(onPlay: { resumes = false; withAnimation { gameID = UUID() } },
-                         onResume: { resumes = true; withAnimation { gameID = UUID() } })
+                         onResume: { resumes = true; withAnimation { gameID = UUID() } },
+                         onOnline: { withAnimation { showsOnline = true } })
                     .transition(.opacity)
             }
         }
@@ -33,6 +38,8 @@ struct MenuView: View {
     let onPlay: () -> Void
     /// Kayıtlı oyundan devam.
     let onResume: () -> Void
+    /// Çevrimiçi masa (arkadaşlarla, davet koduyla).
+    let onOnline: () -> Void
     @State private var showsSettings = false
 
     var body: some View {
@@ -68,11 +75,11 @@ struct MenuView: View {
                         .font(Theme.display(19))
                     }
 
-                    Button {} label: {
+                    Button(action: onOnline) {
                         HStack {
-                            Text("Çevrimiçi masa")
+                            Label("Çevrimiçi masa", systemImage: "person.3.fill")
                             Spacer()
-                            Text("Yakında")
+                            Text("Arkadaşlarınla")
                                 .font(.system(size: 10, weight: .heavy))
                                 .foregroundStyle(Theme.brass)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
@@ -81,7 +88,6 @@ struct MenuView: View {
                         .padding(.horizontal, 16)
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 48))
-                    .disabled(true)
 
                     Button("Ayarlar ve kurallar") { withAnimation(.snappy(duration: 0.25)) { showsSettings = true } }
                         .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))

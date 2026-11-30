@@ -1,0 +1,25 @@
+/// Açık masalar, davet koduna göre.
+actor Rooms {
+    private var rooms: [String: Room] = [:]
+    /// Karışmayan harf ve rakamlar (0/O, 1/I yok).
+    private static let alphabet = Array("ABCDEFGHJKLMNPRSTUVYZ23456789")
+
+    func create() -> Room {
+        var code: String
+        repeat {
+            code = String((0..<4).map { _ in Self.alphabet.randomElement()! })
+        } while rooms[code] != nil
+        let key = code
+        let room = Room(code: key) { [weak self] in await self?.remove(key) }
+        rooms[code] = room
+        return room
+    }
+
+    func find(_ code: String) -> Room? {
+        rooms[code.trimmingCharacters(in: .whitespaces).uppercased()]
+    }
+
+    func remove(_ code: String) {
+        rooms[code] = nil
+    }
+}

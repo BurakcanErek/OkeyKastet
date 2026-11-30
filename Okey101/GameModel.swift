@@ -42,7 +42,77 @@ final class GameModel {
 
     /// Ayarlar; menü paneli kapanınca yeniden okunur, böylece değişiklikler oyunda hemen geçerli olur.
     private(set) var options: GameOptions
-    var names: [String] { [options.displayName, "Ayşe", "Elif", "Mert"] }
+    var names: [String] { onlineState?.names ?? [options.displayName, "Ayşe", "Elif", "Mert"] }
+
+    // MARK: - Çevrimiçi
+
+    /// Çevrimiçi masada sunucu bağlantısı; nil ise yerel oyun (botlara karşı).
+    let online: OnlineSession?
+    /// Sunucudan gelen son hâl (adlar, puanlar, el sayısı).
+    private var onlineState: OnlineState?
+    /// Sürükleyerek çekilen taşın konacağı yuva (sunucu yanıtı gelince).
+    private var pendingDrawSlot: Int?
+    var isOnline: Bool { online != nil }
+    /// Masa kodu (çevrimiçi).
+    var tableCode: String? { onlineState?.code }
+    /// Oyun uzunluğu: çevrimiçinde masa sahibinin seçtiği, yerelde ayarlardaki.
+    var handCount: Int { onlineState?.handCount ?? options.handCount }
+
+    /// Çevrimiçi masa: sunucudan gelen ilk hâlle kurulur.
+    init(online: OnlineSession, state: OnlineState, options: GameOptions = .current()) {
+        self.options = options
+        self.online = online
+        game = state.game
+        onlineState = state
+        totals = state.totals
+        handNumber = state.handNumber
+        dealer = 0
+        rng = SeededGenerator(seed: 0)
+        slots = Array(repeating: nil, count: Self.slotsPerRow * Self.rowCount)
+        prepareHand()
+        online.onState = { [weak self] in self?.apply($0) }
+        online.onRejected = { [weak self] in self?.fail($0) }
+        online.onFailure = { [weak self] text in
+            self?.message = text
+            self?.emit([.error])
+        }
+    }
+
+    /// Sunucudan gelen yeni hâli uygular ve olayları (animasyon, ses) üretir.
+    private func apply(_ state: OnlineState) {
+        let before = game
+        let newHand = state.handNumber != handNumber
+        // Sıra hâlâ bendeyken ve elim/masa değişmeden gelen hâl (ör. biri ayrıldı) taslağımı bozmasın.
+        let sameTurn = !newHand && before.current == Self.human && state.game.current == Self.human
+            && before.table == state.game.table && before.players[Self.human].hand == state.game.players[Self.human].hand
+        game = state.game
+        onlineState = state
+        totals = state.totals
+        handNumber = state.handNumber
+        if newHand {
+            slots = Array(repeating: nil, count: slots.count)
+            selected = nil
+            message = nil
+            prepareHand()
+            if isMyTurn { emit([.myTurn]) }
+            return
+        }
+        guard !sameTurn else { return }
+        resetDraft()
+        syncSlots()
+        var events = Self.botEvents(before: before, after: game)
+        if before.current == Self.human {
+            message = nil
+            let had = Set(before.players[Self.human].hand.map(\.id))
+            if let drawn = me.hand.first(where: { !had.contains($0.id) }) {
+                if let slot = pendingDrawSlot { swapIntoSlot(drawn.id, slot) }
+                events[0] = .drew(player: Self.human, tile: drawn, dragged: pendingDrawSlot != nil)
+            }
+            pendingDrawSlot = nil
+        }
+        if !game.isOver && game.current == Self.human && before.current != Self.human { events.append(.myTurn) }
+        emit(events)
+    }
 
     /// Son hamlelerin olayları (animasyon, ses, titreşim için). `eventSerial` her yayında artar.
     private(set) var events: [TableEvent] = []
@@ -50,6 +120,7 @@ final class GameModel {
 
     init(options: GameOptions = .current()) {
         self.options = options
+        online = nil
         var rng = SeededGenerator(seed: Self.launchSeed ?? UInt64.random(in: 0...UInt64.max))
         let firstDealer = Int.random(in: 0..<4, using: &rng)
         dealer = firstDealer
@@ -62,6 +133,7 @@ final class GameModel {
     /// Kayıtlı oyundan devam eder.
     init(saved: SavedGame, options: GameOptions = .current()) {
         self.options = options
+        online = nil
         game = saved.game
         slots = saved.slots
         totals = saved.totals
@@ -79,6 +151,10 @@ final class GameModel {
     func begin() {
         guard !hasBegun else { return }
         hasBegun = true
+        guard online == nil else {
+            if isMyTurn { emit([.myTurn]) }
+            return
+        }
         runBots()
         if isMyTurn { emit([.myTurn]) } else { save() }
     }
@@ -155,6 +231,12 @@ final class GameModel {
             emit([.error])
             return
         }
+        if let online {
+            guard game.canDraw || game.canPass else { return fail(KastetError.mustPlay) }
+            pendingDrawSlot = slot
+            online.send(.draw)
+            return
+        }
         let before = Set(me.hand.map(\.id))
         do {
             try game.draw()
@@ -176,6 +258,10 @@ final class GameModel {
 
     func pass() {
         guard isMyTurn else { return }
+        if let online {
+            online.send(.pass)
+            return
+        }
         do {
             try game.pass()
         } catch {
@@ -193,6 +279,10 @@ final class GameModel {
     /// Taslağı masaya işler ve turu bitirir.
     func commit() {
         guard canCommit else { return }
+        if let online {
+            online.send(.play(table: draft.map { $0.tiles.map(\.id) }, pairs: draftPairs.map { $0.tiles.map(\.id) }))
+            return
+        }
         do {
             try game.play(table: draft.map(\.tiles), newPairs: draftPairs.map(\.tiles))
         } catch {
@@ -482,10 +572,11 @@ final class GameModel {
     /// Masadan çıkarken bot turlarını durdurur.
     func stop() {
         botTask?.cancel()
+        online?.disconnect()
     }
 
     /// Bu el oyunun son eli mi?
-    var isLastHand: Bool { handNumber >= options.handCount }
+    var isLastHand: Bool { handNumber >= handCount }
 
     /// Oyun bitti mi (son el oynandı)?
     var isGameOver: Bool { isLastHand && outcome != nil }
@@ -504,6 +595,10 @@ final class GameModel {
     }
 
     func newHand() {
+        if let online {
+            online.send(.nextHand)
+            return
+        }
         botTask?.cancel()
         if let outcome { totals = zip(totals, outcome.scores).map(+) }
         handNumber += 1
@@ -532,6 +627,7 @@ final class GameModel {
     /// Oyunu kaydeder (her olaydan sonra). Turdaki yarım taslak kaydedilmez: masa son onaylı hâliyle,
     /// masaya konmuş el taşları ıstakadaki yerleriyle saklanır. Oyun bitince kayıt silinir.
     private func save() {
+        guard online == nil else { return }
         guard !isGameOver else {
             SavedGame.clear()
             return
@@ -545,6 +641,7 @@ final class GameModel {
 
     /// Sıra botlardaysa her bot turunu kısa bir arayla oynatır.
     private func runBots() {
+        guard online == nil else { return }
         botTask?.cancel()
         botTask = Task { [weak self] in
             while let self, !self.game.isOver, self.game.current != Self.human {

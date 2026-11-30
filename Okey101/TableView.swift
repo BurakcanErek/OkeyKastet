@@ -6,9 +6,16 @@ struct TableView: View {
     /// Ana menüye dön.
     let onExit: () -> Void
     /// Aynı ayarlarla yeni oyun.
-    let onRestart: () -> Void
+    let onRestart: (() -> Void)?
 
     @State private var model: GameModel
+
+    /// Çevrimiçi masa: model sunucu bağlantısıyla dışarıda kurulur.
+    init(model: GameModel, onExit: @escaping () -> Void) {
+        self.onExit = onExit
+        onRestart = nil
+        _model = State(initialValue: model)
+    }
 
     /// `resume`: kayıtlı oyun varsa ondan devam et.
     init(resume: Bool = false, onExit: @escaping () -> Void, onRestart: @escaping () -> Void) {
@@ -47,13 +54,13 @@ struct TableView: View {
                 DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
 
                 if let outcome = model.outcome {
-                    ScoreOverlay(model: model, outcome: outcome, onExit: exit, onRestart: restart)
+                    ScoreOverlay(model: model, outcome: outcome, onExit: exit, onRestart: restartAction)
                         .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
 
                 if showsMenu {
                     GamePanel(tabs: [.game, .settings, .rules], initial: .settings,
-                              gameActions: .init(onRestart: restart, onExit: exit)) {
+                              gameActions: .init(onRestart: restartAction, onExit: exit)) {
                         model.reloadOptions()
                         withAnimation(.snappy(duration: 0.25)) { showsMenu = false }
                     }
@@ -75,9 +82,14 @@ struct TableView: View {
         onExit()
     }
 
+    /// Yeni oyun düğmesinin işi; çevrimiçi masada yok.
+    private var restartAction: (() -> Void)? {
+        onRestart == nil ? nil : { restart() }
+    }
+
     private func restart() {
         model.stop()
-        onRestart()
+        onRestart?()
     }
 
     // MARK: - Üst şerit
@@ -85,7 +97,7 @@ struct TableView: View {
     private var header: some View {
         HStack(spacing: 10) {
             menuButton
-            Text("El \(model.handNumber) / \(model.options.handCount)")
+            Text("El \(model.handNumber) / \(model.handCount)")
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
             Spacer()
@@ -485,7 +497,7 @@ private struct ScoreOverlay: View {
     let model: GameModel
     let outcome: KastetOutcome
     let onExit: () -> Void
-    let onRestart: () -> Void
+    let onRestart: (() -> Void)?
     @State private var appeared = false
 
     var body: some View {
@@ -529,12 +541,14 @@ private struct ScoreOverlay: View {
                     HStack(spacing: 12) {
                         Button("Ana menü", action: onExit)
                             .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 38))
-                        Button("Yeni oyun", action: onRestart)
-                            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                        if let onRestart {
+                            Button("Yeni oyun", action: onRestart)
+                                .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                        }
                     }
                     .frame(width: 260)
                 } else {
-                    Text("El \(model.handNumber) / \(model.options.handCount) · En düşük toplam kazanır")
+                    Text("El \(model.handNumber) / \(model.handCount) · En düşük toplam kazanır")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                     Button("Sonraki el") { model.newHand() }
                         .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))

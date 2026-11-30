@@ -24,7 +24,8 @@ struct GamePanel: View {
 
     /// Oyun sekmesinin düğmeleri (yalnızca oyun içinde).
     struct GameActions {
-        let onRestart: () -> Void
+        /// Yeni oyun (çevrimiçi masada yok).
+        let onRestart: (() -> Void)?
         let onExit: () -> Void
     }
 
@@ -102,12 +103,16 @@ struct GamePanel: View {
             Button("Oyuna devam et", action: onClose)
                 .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
             if let gameActions {
-                Button("Yeni oyun başlat", action: gameActions.onRestart)
-                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
+                if let onRestart = gameActions.onRestart {
+                    Button("Yeni oyun başlat", action: onRestart)
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
+                }
                 Button("Ana menüye dön", action: gameActions.onExit)
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
             }
-            Text("Bu oyunun ilerlemesi kaydedilmez.")
+            Text(gameActions?.onRestart == nil
+                 ? "Masadan çıkarsan yerine bot oynar."
+                 : "Oyun kaydedilir; ana menüden kaldığın yerden devam edebilirsin.")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
@@ -126,6 +131,7 @@ private struct SettingsPane: View {
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
     @AppStorage(SettingsKey.sound) private var sound = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
+    @AppStorage(SettingsKey.serverAddress) private var serverAddress = ""
 
     var body: some View {
         ScrollView {
@@ -158,6 +164,19 @@ private struct SettingsPane: View {
                     sectionTitle("Ses ve titreşim").padding(.top, 8)
                     toggle("Oyun sesleri", isOn: $sound)
                     toggle("Titreşim", isOn: $haptics)
+                    #if DEBUG
+                    sectionTitle("Geliştirme sunucusu").padding(.top, 8)
+                    TextField("", text: $serverAddress, prompt: Text("Boşsa bu cihaz (localhost)").foregroundStyle(Theme.muted.opacity(0.6)))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.25)))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: 1))
+                    Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.230")
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
+                    #endif
                     Text("Değişiklikler hemen geçerli olur; otomatik dizme bir sonraki elde uygulanır.")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.muted)

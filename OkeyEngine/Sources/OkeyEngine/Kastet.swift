@@ -30,7 +30,7 @@ public enum KastetOutcome: Sendable, Equatable, Codable {
     }
 }
 
-public enum KastetError: Error, Equatable, Sendable {
+public enum KastetError: Error, Equatable, Sendable, Codable {
     case gameOver
     /// Yere açılabilecek taş varken çekilemez.
     case mustPlay
@@ -63,7 +63,7 @@ public struct KastetGame: Sendable, Codable {
 
     public let context: OkeyContext
     public let indicatorTile: Tile
-    public let dealer: Int
+    public internal(set) var dealer: Int
     public internal(set) var players: [KastetPlayer]
     public internal(set) var pile: [Tile]
     public internal(set) var table: [TableMeld] = []

@@ -230,4 +230,28 @@ struct KastetBotTests {
         try KastetBot.playTurn(&g)
         #expect(restored.table == g.table)
     }
+
+    /// Oyuncu görünümü: kendi eli açık, rakiplerinki ve deste gizli; sıra döndürülür.
+    @Test func onlineViewHidesOthersAndRotates() throws {
+        var rng = SplitMix64(seed: 9)
+        var g = KastetGame(deal: Deal.make(dealer: 0, using: &rng))
+        for _ in 0..<5 where !g.isOver { try KastetBot.playTurn(&g) }
+        let v = g.view(for: 2)
+        #expect(v.players[0].hand == g.players[2].hand)
+        #expect(v.players[1].hand.count == g.players[3].hand.count)
+        #expect(v.players[1].hand.allSatisfy { $0.id < 0 })
+        #expect(v.pile.count == g.pile.count && v.pile.allSatisfy { $0.id < 0 })
+        #expect(v.current == (g.current - 2 + 4) % 4)
+        #expect(v.table == g.table)
+        let message = ServerMessage.state(OnlineState(code: "ABCD", game: v, names: ["a", "b", "c", "d"],
+                                                      isBot: [false, true, true, true], totals: [0, 0, 0, 0],
+                                                      handNumber: 1, handCount: 5))
+        let data = try JSONEncoder().encode(message)
+        guard case let .state(decoded) = try JSONDecoder().decode(ServerMessage.self, from: data) else {
+            Issue.record("state çözülemedi"); return
+        }
+        #expect(decoded.game.players[0].hand == v.players[0].hand)
+        let play = ClientMessage.play(table: [[1, 2, 3]], pairs: [])
+        #expect(try JSONDecoder().decode(ClientMessage.self, from: JSONEncoder().encode(play)) == play)
+    }
 }
