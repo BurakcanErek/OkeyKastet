@@ -56,11 +56,12 @@ struct TableView: View {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
-                            // Sıra bendeyken kalan süre ıstakanın alt kenarında çubuk olarak.
-                            .overlay(alignment: .bottom) {
+                            // Sıra bendeyken kalan süre ıstakanın hemen üstünde çubuk olarak.
+                            .overlay(alignment: .top) {
                                 if model.isMyTurn, let deadline = model.turnDeadline, !model.game.isOver {
                                     TurnBar(deadline: deadline, limit: model.turnLimit, height: 5)
-                                        .padding(.horizontal, 16).padding(.bottom, 3)
+                                        .padding(.horizontal, 12)
+                                        .offset(y: -9)
                                         .transition(.opacity)
                                 }
                             }
@@ -68,7 +69,7 @@ struct TableView: View {
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -16)
+                                        .offset(y: -24)
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
@@ -957,7 +958,7 @@ private struct ReactionLayer: View {
         if seat == GameModel.human {
             let rack = drag.rackFrame
             guard rack != .zero else { return nil }
-            return (CGPoint(x: rack.midX, y: rack.minY - 8), .bottom)
+            return (CGPoint(x: rack.midX, y: rack.minY - 16), .bottom)
         }
         guard let frame = drag.playerFrames[seat] else { return nil }
         switch seat {
