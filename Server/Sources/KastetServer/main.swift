@@ -1,6 +1,11 @@
+import Fluent
+import FluentPostgresDriver
+import FluentSQLiteDriver
+import JWT
 import Vapor
 
-// Giriş noktası. Railway gibi barındırmalar dinlenecek portu `PORT` ortam değişkeniyle verir.
+// Giriş noktası. Railway gibi barındırmalar dinlenecek portu `PORT`, veritabanını `DATABASE_URL`
+// (PostgreSQL) ortam değişkeniyle verir. Yerelde hesaplar `kastet.sqlite` dosyasında tutulur.
 var env = try Environment.detect()
 try LoggingSystem.bootstrap(from: &env)
 let app = try await Application.make(env)
@@ -9,12 +14,23 @@ if let port = Environment.get("PORT").flatMap(Int.init) {
     app.http.server.configuration.port = port
 }
 
-let rooms = Rooms()
+if let url = Environment.get("DATABASE_URL") {
+    try app.databases.use(.postgres(url: url), as: .psql)
+} else {
+    app.databases.use(.sqlite(.file(Environment.get("SQLITE_PATH") ?? "kastet.sqlite")), as: .sqlite)
+}
+app.migrations.add(CreatePlayers())
+try await app.autoMigrate()
+app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
+
+let ledger = Ledger(database: { app.db })
+let rooms = Rooms(ledger: ledger)
+let services = Services(rooms: rooms, matchmaker: Matchmaker(rooms: rooms, ledger: ledger), database: { app.db })
+
 app.get("health") { _ in "ok" }
+try app.register(collection: AccountRoutes())
 app.webSocket("ws") { _, socket in
-    let client = Client(socket: socket, rooms: rooms)
-    socket.onText { _, text in await client.receive(text) }
-    socket.onClose.whenComplete { _ in Task { await client.disconnected() } }
+    Client(socket: socket, services: services).attach()
 }
 
 try await app.execute()

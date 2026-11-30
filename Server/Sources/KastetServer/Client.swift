@@ -1,44 +1,105 @@
+import Fluent
 import Foundation
 import OkeyEngine
 import Vapor
 
-/// Bir WebSocket bağlantısı: hangi masada, hangi koltukta oturduğunu bilir.
+/// Sunucunun ortak parçaları.
+struct Services: Sendable {
+    let rooms: Rooms
+    let matchmaker: Matchmaker
+    let database: @Sendable () -> Database
+}
+
+/// Bir WebSocket bağlantısı: kimin olduğunu (hesap), hangi masada ve hangi koltukta oturduğunu bilir.
+/// İlk mesaj `auth` olmalıdır.
 actor Client {
     nonisolated let socket: WebSocket
-    let rooms: Rooms
+    let services: Services
+    private var account: UUID?
     private var room: Room?
     private var seat: Int?
 
-    init(socket: WebSocket, rooms: Rooms) {
-        self.socket = socket
-        self.rooms = rooms
+    /// Gelen mesajlar ve kopma, geldiği sırayla tek tek işlenir (WebSocket her mesaj için ayrı görev açar;
+    /// sıra korunmazsa ör. `auth`'tan önce `quickMatch` işlenebilir).
+    private enum Event: Sendable {
+        case text(String)
+        case closed
     }
 
-    func receive(_ text: String) async {
+    private nonisolated let events: AsyncStream<Event>.Continuation
+
+    init(socket: WebSocket, services: Services) {
+        self.socket = socket
+        self.services = services
+        let (stream, continuation) = AsyncStream<Event>.makeStream()
+        events = continuation
+        Task { [self] in
+            for await event in stream {
+                switch event {
+                case let .text(text): await receive(text)
+                case .closed: await disconnected()
+                }
+            }
+        }
+    }
+
+    /// Bağlantıyı dinlemeye başlar.
+    nonisolated func attach() {
+        socket.onText { [events] _, text in events.yield(.text(text)) }
+        socket.onClose.whenComplete { [events] _ in
+            events.yield(.closed)
+            events.finish()
+        }
+    }
+
+    private func receive(_ text: String) async {
         guard let message = try? JSONDecoder().decode(ClientMessage.self, from: Data(text.utf8)) else {
             send(.failure("Mesaj anlaşılamadı."))
             return
         }
+        if case let .auth(token) = message {
+            guard let player = try? await Player.find(token: token, on: services.database()), let id = player.id else {
+                send(.failure("Oturum geçersiz; yeniden giriş yap."))
+                return
+            }
+            account = id
+            return
+        }
+        guard let account else {
+            send(.failure("Önce giriş yap."))
+            return
+        }
         switch message {
-        case let .create(name):
-            guard room == nil else { return }
-            await sit(at: rooms.create(), name: name)
-        case let .join(code, name):
-            guard room == nil else { return }
-            guard let found = await rooms.find(code) else {
+        case .create:
+            guard room == nil, let profile = await profile(account) else { return }
+            await sit(at: services.rooms.create(ranked: false), as: profile)
+        case let .join(code):
+            guard room == nil, let profile = await profile(account) else { return }
+            guard let found = await services.rooms.find(code), !found.isRanked else {
                 send(.failure("Bu kodla bir masa bulunamadı."))
                 return
             }
-            await sit(at: found, name: name)
+            await sit(at: found, as: profile)
+        case .quickMatch:
+            guard room == nil, let player = await player(account), let id = player.id else { return }
+            guard player.chips >= Chips.stake else {
+                send(.failure("Hızlı maç için en az \(Chips.stake) çip gerekir. Günlük hediyeni almayı unutma."))
+                return
+            }
+            await services.matchmaker.join(SeatProfile(id: id, name: player.name, avatar: player.avatar), client: self)
+        case .cancelMatch:
+            await services.matchmaker.leave(self)
         case let .rejoin(code, token):
             guard room == nil else { return }
-            guard let found = await rooms.find(code), let seat = await found.rejoin(token: token, client: self) else {
+            guard let found = await services.rooms.find(code),
+                  let seat = await found.rejoin(token: token, player: account, client: self) else {
                 send(.failure("Masaya geri dönülemedi; masa kapanmış olabilir."))
                 return
             }
             self.room = found
             self.seat = seat
         case .leave:
+            await services.matchmaker.leave(self)
             guard let room, let seat else { return }
             self.room = nil
             self.seat = nil
@@ -52,11 +113,18 @@ actor Client {
         }
     }
 
-    func disconnected() async {
+    private func disconnected() async {
+        await services.matchmaker.leave(self)
         guard let room, let seat else { return }
         self.room = nil
         self.seat = nil
         await room.leave(seat: seat, client: self, deliberate: false)
+    }
+
+    /// Hızlı maçta masa kuruldu.
+    func entered(_ room: Room, seat: Int) {
+        self.room = room
+        self.seat = seat
     }
 
     /// Masa kapandı (ör. masa sahibi oyun başlamadan ayrıldı) ya da bu koltuğa yeni bir bağlantı geçti.
@@ -70,9 +138,21 @@ actor Client {
         socket.send(text)
     }
 
-    private func sit(at room: Room, name: String) async {
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(12))
-        guard let (seat, _) = await room.sit(name: trimmed.isEmpty ? "Oyuncu" : trimmed, client: self) else {
+    private func player(_ id: UUID) async -> Player? {
+        guard let player = try? await Player.find(id, on: services.database()) else {
+            send(.failure("Hesabın bulunamadı; yeniden giriş yap."))
+            return nil
+        }
+        return player
+    }
+
+    private func profile(_ id: UUID) async -> SeatProfile? {
+        guard let player = await player(id), let id = player.id else { return nil }
+        return SeatProfile(id: id, name: player.name, avatar: player.avatar)
+    }
+
+    private func sit(at room: Room, as profile: SeatProfile) async {
+        guard let (seat, _) = await room.sit(profile, client: self) else {
             send(.failure("Masa dolu ya da oyun başlamış."))
             return
         }

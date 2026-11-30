@@ -1,0 +1,186 @@
+import AuthenticationServices
+import Foundation
+import Security
+
+/// Çevrimiçi hesap: giriş (Apple ya da misafir), profil, çip ve günlük hediye.
+/// Oturum anahtarı ve misafir anahtarı Anahtar Zinciri'nde saklanır.
+@MainActor @Observable
+final class Account {
+    private(set) var profile: PlayerProfile?
+    /// Sunucuyla konuşulurken (giriş, kaydetme...).
+    private(set) var isBusy = false
+    /// Son hata (kullanıcıya gösterilir).
+    var error: String?
+    /// Kayıtlı oturum denenip bitti mi (açılışta profil yüklenirken giriş ekranı yanıp sönmesin).
+    private(set) var restored = false
+
+    /// WebSocket'te `auth` mesajıyla gönderilen oturum anahtarı.
+    private(set) var token: String? = Keychain.read(Keychain.sessionKey)
+
+    var isSignedIn: Bool { profile != nil && token != nil }
+
+    // MARK: - Giriş
+
+    /// Açılışta kayıtlı oturumla profili yükler.
+    func restore() async {
+        defer { restored = true }
+        guard token != nil, profile == nil else { return }
+        await request { try await self.call("GET", "me", as: PlayerProfile.self) }
+            .map { profile = $0 }
+    }
+
+    func signInAsGuest(name: String) async {
+        let secret = Keychain.read(Keychain.guestKey) ?? {
+            let created = Self.randomSecret()
+            Keychain.write(created, for: Keychain.guestKey)
+            return created
+        }()
+        await signIn(path: "auth/guest", AuthRequest(credential: secret, name: name))
+    }
+
+    /// "Apple ile giriş" düğmesinin sonucu.
+    func signInWithApple(_ result: Result<ASAuthorization, Error>, fallbackName: String) async {
+        switch result {
+        case let .success(authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let data = credential.identityToken, let identity = String(data: data, encoding: .utf8) else {
+                error = "Apple girişi tamamlanamadı."
+                return
+            }
+            // Ad yalnızca ilk girişte gelir.
+            let name = credential.fullName?.givenName ?? fallbackName
+            await signIn(path: "auth/apple", AuthRequest(credential: identity, name: name))
+        case let .failure(failure):
+            if (failure as? ASAuthorizationError)?.code != .canceled {
+                error = "Apple girişi tamamlanamadı."
+            }
+        }
+    }
+
+    /// Çıkış: oturum silinir. Misafir anahtarı kalır, misafir girişi aynı hesaba döner.
+    func signOut() {
+        Keychain.delete(Keychain.sessionKey)
+        token = nil
+        profile = nil
+    }
+
+    private func signIn(path: String, _ body: AuthRequest) async {
+        guard let response = await request({ try await self.call("POST", path, body: body, as: AuthResponse.self) }) else {
+            return
+        }
+        Keychain.write(response.token, for: Keychain.sessionKey)
+        token = response.token
+        profile = response.profile
+    }
+
+    // MARK: - Profil
+
+    func update(name: String? = nil, avatar: Int? = nil) async {
+        await request { try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar), as: PlayerProfile.self) }
+            .map { profile = $0 }
+    }
+
+    func claimDaily() async {
+        await request { try await self.call("POST", "me/daily", as: PlayerProfile.self) }
+            .map { profile = $0 }
+    }
+
+    /// Profili sunucudan tazeler (ör. masadan dönünce).
+    func refresh() async {
+        guard token != nil else { return }
+        if let fresh = try? await call("GET", "me", as: PlayerProfile.self) { profile = fresh }
+    }
+
+    /// Hızlı maç sonucu gelen güncel profil.
+    func apply(_ result: MatchResult) {
+        profile = result.profile
+    }
+
+    // MARK: - HTTP
+
+    private struct ServerError: Decodable, Error {
+        let reason: String
+    }
+
+    private struct Unauthorized: Error {}
+
+    @discardableResult
+    private func request<T>(_ work: @escaping () async throws -> T) async -> T? {
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do {
+            return try await work()
+        } catch is Unauthorized {
+            signOut()
+            error = "Oturumun sona erdi; yeniden giriş yap."
+        } catch let failure as ServerError {
+            error = failure.reason
+        } catch {
+            self.error = "Sunucuya ulaşılamadı."
+        }
+        return nil
+    }
+
+    private func call<T: Decodable>(_ method: String, _ path: String, body: (any Encodable)? = nil,
+                                    as type: T.Type) async throws -> T {
+        var request = URLRequest(url: Self.baseURL.appending(path: path))
+        request.httpMethod = method
+        request.timeoutInterval = 15
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401, path.hasPrefix("me") { throw Unauthorized() }
+        guard (200..<300).contains(status) else {
+            throw (try? JSONDecoder().decode(ServerError.self, from: data)) ?? ServerError(reason: "Sunucu hatası (\(status)).")
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// WebSocket adresinden HTTP adresi: ws://h:p/ws → http://h:p
+    static var baseURL: URL {
+        var components = URLComponents(url: OnlineSession.serverURL, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "wss" ? "https" : "http"
+        components.path = ""
+        return components.url!
+    }
+
+    private static func randomSecret() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Anahtar Zinciri'nde küçük metinler (yalnızca bu cihazda, kilit açıldıktan sonra okunur).
+enum Keychain {
+    static let sessionKey = "oturum"
+    static let guestKey = "misafir"
+    private static let service = "com.burakcanerek.okey101.hesap"
+
+    static func read(_ key: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: key, kSecReturnData as String: true]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func write(_ value: String, for key: String) {
+        delete(key)
+        let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                   kSecAttrAccount as String: key, kSecValueData as String: Data(value.utf8),
+                                   kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func delete(_ key: String) {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: key]
+        SecItemDelete(query as CFDictionary)
+    }
+}

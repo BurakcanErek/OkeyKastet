@@ -7,6 +7,8 @@ final class OnlineSession {
         case idle
         case connecting
         case lobby(OnlineLobby)
+        /// Hızlı maç sırasında; sıradaki oyuncu sayısı.
+        case matching(Int)
         case playing
         case failed(String)
     }
@@ -18,6 +20,10 @@ final class OnlineSession {
     @ObservationIgnored var onState: ((OnlineState) -> Void)?
     @ObservationIgnored var onRejected: ((KastetError) -> Void)?
     @ObservationIgnored var onFailure: ((String) -> Void)?
+    /// Son hızlı maç sonucu (masa ekranı ve profil izler).
+    private(set) var lastResult: MatchResult?
+    /// Giriş yapınca alınan oturum anahtarı; her bağlantının ilk mesajı olarak gönderilir.
+    @ObservationIgnored var authToken: String?
 
     /// Bağlantı koptu, aynı koltuğa dönülmeye çalışılıyor (ekran eski hâlini korur).
     private(set) var isReconnecting = false
@@ -47,8 +53,16 @@ final class OnlineSession {
         return components.url
     }
 
-    func create(name: String) { connect(then: .create(name: name)) }
-    func join(code: String, name: String) { connect(then: .join(code: code, name: name)) }
+    func create() { connect(then: .create) }
+    func join(code: String) { connect(then: .join(code: code)) }
+    func quickMatch() { connect(then: .quickMatch) }
+
+    /// Hızlı maç sırasından çıkar.
+    func cancelMatch() {
+        send(.cancelMatch)
+        closeSocket()
+        phase = .idle
+    }
 
     func send(_ message: ClientMessage) {
         guard let task, let data = try? JSONEncoder().encode(message),
@@ -68,6 +82,7 @@ final class OnlineSession {
         closeSocket()
         phase = .idle
         latestState = nil
+        lastResult = nil
     }
 
     private func closeSocket() {
@@ -82,7 +97,7 @@ final class OnlineSession {
 
     private func connect(then first: ClientMessage) {
         disconnect()
-        phase = .connecting
+        phase = first == .quickMatch ? .matching(1) : .connecting
         open(then: first)
     }
 
@@ -91,6 +106,7 @@ final class OnlineSession {
         let task = URLSession.shared.webSocketTask(with: Self.serverURL)
         self.task = task
         task.resume()
+        if let authToken { send(.auth(token: authToken)) }
         send(first)
         receiveLoop = Task { [weak self] in
             while !Task.isCancelled {
@@ -109,12 +125,17 @@ final class OnlineSession {
 
     private func handle(_ message: ServerMessage) {
         switch message {
+        case let .matching(players):
+            if case .matching = phase { phase = .matching(players) }
+        case let .result(result):
+            lastResult = result
         case let .lobby(lobby):
             if !lobby.token.isEmpty { seatKey = (lobby.code, lobby.token) }
             reconnected()
             phase = .lobby(lobby)
         case let .state(state):
             reconnected()
+            if !state.seatToken.isEmpty { seatKey = (state.code, state.seatToken) }
             latestState = state
             phase = .playing
             onState?(state)

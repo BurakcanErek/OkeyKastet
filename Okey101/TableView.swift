@@ -69,7 +69,7 @@ struct TableView: View {
                 }
 
                 if confirmsExit {
-                    ExitConfirm(onExit: exit) {
+                    ExitConfirm(ranked: model.isRanked, onExit: exit) {
                         withAnimation(.snappy(duration: 0.25)) { confirmsExit = false }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -485,6 +485,8 @@ private struct NewMeldZone: View {
 
 /// Çevrimiçi masadan çıkmadan önce sorulan, masaya uygun ahşap panel.
 private struct ExitConfirm: View {
+    /// Hızlı maç: çıkan sonuncu sayılır, giriş çipi geri gelmez.
+    let ranked: Bool
     let onExit: () -> Void
     let onCancel: () -> Void
 
@@ -501,7 +503,9 @@ private struct ExitConfirm: View {
                 Text("Masadan çıkılsın mı?")
                     .font(Theme.display(22))
                     .foregroundStyle(Theme.brassLight)
-                Text("Yerine bot oynar; bu oyuna geri dönemezsin.")
+                Text(ranked
+                     ? "Yerine bot oynar ve sonuncu sayılırsın; giriş çipin geri gelmez."
+                     : "Yerine bot oynar; bu oyuna geri dönemezsin.")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -564,7 +568,7 @@ private struct PlayerCard: View {
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
         VStack(spacing: 5) {
-            Avatar(name: model.names[player], active: isTurn)
+            Avatar(name: model.names[player], active: isTurn, style: model.avatars[player])
             Text(model.names[player])
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
@@ -586,7 +590,7 @@ private struct TopPlayerPill: View {
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
         HStack(spacing: 8) {
-            Avatar(name: model.names[player], size: 26, active: isTurn)
+            Avatar(name: model.names[player], size: 26, active: isTurn, style: model.avatars[player])
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
@@ -614,6 +618,9 @@ private struct ScoreOverlay: View {
                     if model.isGameOver {
                         Text("Son el: " + handResult).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                     }
+                    if model.isGameOver && model.isRanked {
+                        matchResult.padding(.top, 4)
+                    }
                 }
                 Grid(horizontalSpacing: 24, verticalSpacing: 7) {
                     GridRow {
@@ -627,7 +634,7 @@ private struct ScoreOverlay: View {
                         let leading = model.isGameOver && model.leaders.contains(player)
                         GridRow {
                             HStack(spacing: 6) {
-                                Avatar(name: model.names[player], size: 22)
+                                Avatar(name: model.names[player], size: 22, style: model.avatars[player])
                                 Text(model.names[player])
                             }
                             .gridColumnAlignment(.leading)
@@ -667,6 +674,27 @@ private struct ScoreOverlay: View {
         }
         .onAppear { appeared = true }
     }
+
+    /// Hızlı maç sonucu: sıra, çip ve reyting değişimi.
+    @ViewBuilder private var matchResult: some View {
+        if let result = model.matchResult {
+            HStack(spacing: 14) {
+                Text("\(result.place). sıra")
+                Label(Self.signed(result.chips) + " çip", systemImage: "circle.circle.fill")
+                    .foregroundStyle(result.chips >= 0 ? Theme.brassLight : Color(hex: 0xF08A7E))
+                Label(Self.signed(result.rating) + " reyting", systemImage: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(result.rating >= 0 ? Theme.brassLight : Color(hex: 0xF08A7E))
+            }
+            .font(.system(size: 13, weight: .heavy, design: .rounded).monospacedDigit())
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(Capsule().fill(.black.opacity(0.25)))
+            .transition(.scale.combined(with: .opacity))
+        } else {
+            Text("Çipler hesaplanıyor…").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private static func signed(_ value: Int) -> String { value > 0 ? "+\(value)" : "\(value)" }
 
     private var title: String {
         if model.isGameOver {

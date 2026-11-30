@@ -1,7 +1,14 @@
 import Foundation
 import OkeyEngine
 
-/// Bir özel masa. Oyunun tek doğru kaynağı burasıdır: hamleler motorla doğrulanır,
+/// Koltuğa oturan oyuncunun hesabından gelenler.
+struct SeatProfile: Sendable {
+    let id: UUID
+    let name: String
+    let avatar: Int
+}
+
+/// Bir masa: davet kodlu özel masa ya da hızlı maç (bahisli, reytingli). Oyunun tek doğru kaynağı burasıdır: hamleler motorla doğrulanır,
 /// her oyuncuya yalnızca kendi görmesi gereken hâl gönderilir. Boş ya da ayrılan koltuklarda bot oynar.
 ///
 /// Tur süresi: insan oyuncunun `turnLimit` saniyesi vardır; dolunca yerine bot hamlesi yapılır.
@@ -13,19 +20,32 @@ import OkeyEngine
 actor Room {
     struct Seat {
         var name: String
+        var avatar = 0
         var client: Client?
-        /// Yeniden bağlanma anahtarı; baştan bot olan koltuklarda nil.
+        /// Oyuncunun hesabı; baştan bot olan koltuklarda nil.
+        var player: UUID?
+        /// Yeniden bağlanma anahtarı; bot koltuklarında ve masadan bilerek kalkan oyuncuda nil.
         var token: String?
         /// Üst üste kaçırılan tur sayısı.
         var timeouts = 0
+        /// Oyun sürerken masadan bilerek kalktı: hızlı maçta sonuncu sayılır.
+        var forfeited = false
 
-        var isHuman: Bool { token != nil }
+        /// Bu koltukta bir insan oturdu mu (sonradan bot geçmiş olsa da).
+        var isHuman: Bool { player != nil }
+        /// Oyuncu bu koltuğa dönebilir mi?
+        var canReturn: Bool { token != nil }
         /// Bu koltukta şu an bot mu oynuyor (hiç insan yok, bağlantı koptu ya da uzakta).
         var isBot: Bool { client == nil || timeouts >= Room.awayAfterTimeouts }
     }
 
     let code: String
     let hostSeat = 0
+    /// Hızlı maç: bahisli ve reytingli; bekleme odası yok, botla doldurulmaz.
+    let isRanked: Bool
+    private let ledger: Ledger
+    /// Oyun sonu çip/reyting hesabı yapıldı mı?
+    private var settled = false
     private var seats: [Seat?] = Array(repeating: nil, count: Deal.playerCount)
     private var game: KastetGame?
     private var totals = Array(repeating: 0, count: Deal.playerCount)
@@ -42,7 +62,9 @@ actor Room {
     private let onEmpty: @Sendable () async -> Void
 
     private static let botNames = ["Ayşe", "Elif", "Mert", "Can"]
-    private static let botDelay: Duration = .milliseconds(900)
+    private static let botDelay: Duration = .milliseconds(Int(ProcessInfo.processInfo.environment["BOT_DELAY_MS"] ?? "") ?? 900)
+    /// Hızlı maçın el sayısı; denemede `QUICK_HANDS` ile değiştirilebilir.
+    private static let quickHands = Int(ProcessInfo.processInfo.environment["QUICK_HANDS"] ?? "") ?? Chips.quickHands
     /// Tur süresi; denemede `TURN_SECONDS` ortam değişkeniyle kısaltılabilir.
     static let turnLimit: Duration = .seconds(Int(ProcessInfo.processInfo.environment["TURN_SECONDS"] ?? "") ?? 45)
     static let awayAfterTimeouts = 2
@@ -51,26 +73,40 @@ actor Room {
     /// Herkes kopunca masa bu kadar açık kalır.
     private static let emptyGraceTime: Duration = .seconds(180)
 
-    init(code: String, onEmpty: @escaping @Sendable () async -> Void) {
+    init(code: String, ranked: Bool, ledger: Ledger, onEmpty: @escaping @Sendable () async -> Void) {
         self.code = code
+        isRanked = ranked
+        self.ledger = ledger
         self.onEmpty = onEmpty
     }
 
     // MARK: - Koltuklar
 
     /// Boş bir koltuğa oturtur; oyun başladıysa ya da masa doluysa nil. Dönen anahtar yeniden bağlanmak içindir.
-    func sit(name: String, client: Client) -> (seat: Int, token: String)? {
-        guard game == nil, let index = seats.firstIndex(where: { $0 == nil }) else { return nil }
+    func sit(_ profile: SeatProfile, client: Client) -> (seat: Int, token: String)? {
+        guard game == nil, !isRanked, let index = seats.firstIndex(where: { $0 == nil }) else { return nil }
         let token = UUID().uuidString
-        seats[index] = Seat(name: name, client: client, token: token)
+        seats[index] = Seat(name: profile.name, avatar: profile.avatar, client: client, player: profile.id, token: token)
         emptyTask?.cancel()
         emptyTask = nil
         return (index, token)
     }
 
+    /// Hızlı maç: dört oyuncuyu oturtup oyunu hemen başlatır (bahisler alınmış olmalı).
+    func startRanked(_ players: [(profile: SeatProfile, client: Client)]) -> [Int] {
+        for (index, entry) in players.enumerated() {
+            seats[index] = Seat(name: entry.profile.name, avatar: entry.profile.avatar, client: entry.client,
+                                player: entry.profile.id, token: UUID().uuidString)
+        }
+        handCount = Self.quickHands
+        startHand()
+        return Array(players.indices)
+    }
+
     /// Anahtarı tutan koltuğa geri oturtur. Eski bağlantı hâlâ açık görünüyorsa onun yerini alır.
-    func rejoin(token: String, client: Client) async -> Int? {
-        guard let index = seats.firstIndex(where: { $0?.token == token }), var seat = seats[index] else { return nil }
+    func rejoin(token: String, player: UUID, client: Client) async -> Int? {
+        guard let index = seats.firstIndex(where: { $0?.token == token }), var seat = seats[index],
+              seat.player == player else { return nil }
         if let old = seat.client, old !== client { await old.roomClosed() }
         seat.client = client
         seat.timeouts = 0
@@ -105,8 +141,11 @@ actor Room {
                 sendLobby()
             }
         } else {
-            // Oyun sürüyor: yerine bot geçer; anahtar korunur, dönebilir.
-            if deliberate { seat.token = nil }
+            // Oyun sürüyor: yerine bot geçer; bağlantı koptuysa anahtar korunur, dönebilir.
+            if deliberate {
+                seat.token = nil
+                seat.forfeited = true
+            }
             seats[index] = seat
             changed()
         }
@@ -143,7 +182,7 @@ actor Room {
         botTask?.cancel()
         turnTask?.cancel()
         turnDeadline = nil
-        let closeAfter: Duration = seats.contains(where: { $0?.isHuman == true }) ? Self.emptyGraceTime : .zero
+        let closeAfter: Duration = seats.contains(where: { $0?.canReturn == true }) ? Self.emptyGraceTime : .zero
         emptyTask = Task { [weak self] in
             try? await Task.sleep(for: closeAfter)
             guard !Task.isCancelled else { return }
@@ -162,7 +201,7 @@ actor Room {
         for (index, seat) in seats.enumerated() {
             guard let seat, let client = seat.client else { continue }
             client.send(.lobby(OnlineLobby(code: code, seat: index, names: names, hostSeat: hostSeat,
-                                           token: seat.token ?? "")))
+                                           avatars: seats.map { $0?.avatar ?? 0 }, token: seat.token ?? "")))
         }
     }
 
@@ -177,11 +216,11 @@ actor Room {
         }
         switch message {
         case let .start(count):
-            guard seat == hostSeat, game == nil else { return }
+            guard seat == hostSeat, game == nil, !isRanked else { return }
             handCount = [1, 3, 5, 7].contains(count) ? count : 5
             var unused = Self.botNames.filter { name in !seats.contains { $0?.name == name } }
             for index in seats.indices where seats[index] == nil {
-                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), client: nil, token: nil)
+                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
             }
             // Bekleme odasında kopan oyuncular artık oyunda: yerlerinde bot oynar, dönebilirler.
             lobbyGrace.values.forEach { $0.cancel() }
@@ -219,7 +258,7 @@ actor Room {
             self.game = game
             changed()
 
-        case .create, .join, .rejoin, .leave:
+        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch:
             break
         }
     }
@@ -236,6 +275,7 @@ actor Room {
         scheduleTurnTimer()
         broadcastState()
         runBots()
+        settleIfFinished()
     }
 
     private func broadcastState() {
@@ -251,7 +291,9 @@ actor Room {
                 isBot: rotated(seats.map { $0?.isBot ?? true }),
                 totals: rotated(totals), handNumber: handNumber, handCount: handCount,
                 away: rotated(seats.map { $0.map { $0.isHuman && $0.isBot } ?? false }),
-                turnTimeLeft: timeLeft, turnLimit: Self.seconds(Self.turnLimit))
+                turnTimeLeft: timeLeft, turnLimit: Self.seconds(Self.turnLimit),
+                avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
+                seatToken: seat?.token ?? "")
             client.send(.state(state))
         }
     }
@@ -340,6 +382,31 @@ actor Room {
             self.game = current
             scheduleTurnTimer()
             broadcastState()
+            settleIfFinished()
+        }
+    }
+
+    // MARK: - Oyun sonu (hızlı maç)
+
+    /// Son el bittiyse sıraları çıkarır; hızlı maçta çip ve reytingi işleyip oyunculara bildirir.
+    private func settleIfFinished() {
+        guard isRanked, !settled, let outcome = game?.outcome, handNumber >= handCount else { return }
+        settled = true
+        let finalTotals = zip(totals, outcome.scores).map(+)
+        let entries: [Ledger.Entry] = seats.enumerated().compactMap { index, seat in
+            guard let seat, let player = seat.player else { return nil }
+            return Ledger.Entry(seat: index, player: player, total: finalTotals[index], forfeited: seat.forfeited)
+        }
+        let ledger = self.ledger
+        Task { [weak self] in
+            let results = await ledger.settle(entries)
+            await self?.deliver(results)
+        }
+    }
+
+    private func deliver(_ results: [Int: MatchResult]) {
+        for (index, result) in results {
+            seats[index]?.client?.send(.result(result))
         }
     }
 }

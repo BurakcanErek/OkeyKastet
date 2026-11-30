@@ -149,13 +149,22 @@ struct Avatar: View {
     let name: String
     var size: CGFloat = 34
     var active = false
+    /// Profilde seçilen renk (`Avatar.styles` sırası); nil ise krem zemin.
+    var style: Int? = nil
+
+    /// Seçilebilir avatar renkleri: kahvehane tonları.
+    static let styles: [Color] = [
+        Color(hex: 0xB8463A), Color(hex: 0x2E7D5B), Color(hex: 0x3D6A9E), Color(hex: 0x8E5BA8),
+        Color(hex: 0xC98A2B), Color(hex: 0x2A8C8C), Color(hex: 0x7A4E29), Color(hex: 0x5C6470),
+    ]
 
     var body: some View {
-        Text(String(name.prefix(1)).uppercased())
+        let fill = style.map { Self.styles[$0 % Self.styles.count] }
+        Text(String(name.prefix(1)).uppercased(with: Locale(identifier: "tr")))
             .font(Theme.display(size * 0.42))
-            .foregroundStyle(Theme.woodPanel)
+            .foregroundStyle(fill == nil ? Theme.woodPanel : Theme.cream)
             .frame(width: size, height: size)
-            .background(Circle().fill(Theme.tileBottom))
+            .background(Circle().fill(fill ?? Theme.tileBottom))
             .overlay(Circle().strokeBorder(active ? Theme.brass : .clear, lineWidth: size > 30 ? 3 : 2).padding(size > 30 ? -4 : -1))
             // Sırası gelenin çevresinde yayılan halka.
             .background {

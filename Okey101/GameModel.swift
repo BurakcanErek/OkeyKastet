@@ -57,6 +57,12 @@ final class GameModel {
     /// Sürükleyerek çekilen taşın konacağı yuva (sunucu yanıtı gelince).
     private var pendingDrawSlot: Int?
     var isOnline: Bool { online != nil }
+    /// Çevrimiçinde oyuncuların avatarları (yerelde nil: baş harf krem zeminde).
+    var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
+    /// Hızlı maç (bahisli, reytingli) mı?
+    var isRanked: Bool { onlineState?.isRanked ?? false }
+    /// Hızlı maç bitince çip ve reyting değişimi.
+    var matchResult: MatchResult? { online?.lastResult }
     /// Çevrimiçinde sıradaki insan oyuncunun süresinin dolacağı an (sunucunun bildirdiği kalan süreden).
     private(set) var turnDeadline: Date?
     /// Turun toplam süresi (saniye).

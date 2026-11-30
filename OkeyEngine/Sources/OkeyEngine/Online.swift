@@ -4,10 +4,16 @@
 
 /// Uygulamadan sunucuya.
 public enum ClientMessage: Codable, Sendable, Equatable {
-    /// Yeni özel masa kur; kuran 0. koltuğa oturur ve masa sahibidir.
-    case create(name: String)
+    /// Bağlantının ilk mesajı: giriş yapınca alınan oturum anahtarı (`AuthResponse.token`).
+    case auth(token: String)
+    /// Yeni özel masa kur; kuran 0. koltuğa oturur ve masa sahibidir. Ad ve avatar profilden gelir.
+    case create
     /// Davet koduyla masaya katıl.
-    case join(code: String, name: String)
+    case join(code: String)
+    /// Hızlı maç sırasına gir: 4 gerçek oyuncu toplanınca masa bahisle başlar.
+    case quickMatch
+    /// Hızlı maç sırasından çık.
+    case cancelMatch
     /// Bağlantı koptuktan sonra aynı koltuğa dön (anahtar oturunca `OnlineLobby.token` ile gelir).
     case rejoin(code: String, token: String)
     /// Masadan bilerek kalk (bağlantı kopmasından farklı: koltuk beklenmez).
@@ -32,6 +38,105 @@ public enum ServerMessage: Codable, Sendable {
     case rejected(KastetError)
     /// Başka bir sorun (masa bulunamadı, dolu, oyun başlamış...).
     case failure(String)
+    /// Hızlı maç sırasında bekleyen oyuncu sayısı (4 olunca masa kurulur).
+    case matching(players: Int)
+    /// Hızlı maç bitti: çip ve reyting değişimi, güncel profil.
+    case result(MatchResult)
+}
+
+// MARK: - Profil
+
+/// Oyuncunun hesabı: çip, reyting ve görünüm. Sunucuda saklanır.
+public struct PlayerProfile: Codable, Sendable, Equatable {
+    public var name: String
+    /// `AvatarStyle` sırası (renk).
+    public var avatar: Int
+    public var chips: Int
+    public var rating: Int
+    public var games: Int
+    public var wins: Int
+    /// Bugünün hediye çipi alınabilir mi?
+    public var dailyAvailable: Bool
+    /// Misafir hesabı (telefona bağlı; uygulama silinirse kaybolur).
+    public var isGuest: Bool
+
+    public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
+                dailyAvailable: Bool, isGuest: Bool) {
+        self.name = name
+        self.avatar = avatar
+        self.chips = chips
+        self.rating = rating
+        self.games = games
+        self.wins = wins
+        self.dailyAvailable = dailyAvailable
+        self.isGuest = isGuest
+    }
+}
+
+/// Çip kuralları (sunucu uygular, uygulama gösterir).
+public enum Chips {
+    /// Yeni hesabın başlangıç çipi.
+    public static let starting = 1000
+    /// Günlük hediye.
+    public static let daily = 500
+    /// Hızlı maça giriş bahsi; özel masada çip oynanmaz.
+    public static let stake = 100
+    /// Hızlı maçın el sayısı.
+    public static let quickHands = 3
+    /// Ortadaki bahsin (4 × bahis) sıraya göre dağılımı: 1. 250, 2. 150, 3. ve 4. 0.
+    public static let payouts = [250, 150, 0, 0]
+    public static let startingRating = 1000
+}
+
+/// Giriş isteği (HTTP `POST /auth/guest` ya da `/auth/apple`).
+public struct AuthRequest: Codable, Sendable {
+    /// Misafir: telefonda saklanan gizli anahtar. Apple: kimlik jetonu (identity token).
+    public var credential: String
+    /// İlk girişte önerilen ad (Apple'dan gelen ya da ayarlardaki).
+    public var name: String?
+
+    public init(credential: String, name: String?) {
+        self.credential = credential
+        self.name = name
+    }
+}
+
+public struct AuthResponse: Codable, Sendable {
+    /// Oturum anahtarı: HTTP'de `Authorization: Bearer`, WebSocket'te `auth` mesajıyla gönderilir.
+    public var token: String
+    public var profile: PlayerProfile
+
+    public init(token: String, profile: PlayerProfile) {
+        self.token = token
+        self.profile = profile
+    }
+}
+
+/// Profil düzenleme (HTTP `PATCH /me`).
+public struct ProfileUpdate: Codable, Sendable {
+    public var name: String?
+    public var avatar: Int?
+
+    public init(name: String?, avatar: Int?) {
+        self.name = name
+        self.avatar = avatar
+    }
+}
+
+public struct MatchResult: Codable, Sendable, Equatable {
+    /// Bahis düşüldükten sonraki net çip değişimi.
+    public var chips: Int
+    public var rating: Int
+    /// Sıra (1-4).
+    public var place: Int
+    public var profile: PlayerProfile
+
+    public init(chips: Int, rating: Int, place: Int, profile: PlayerProfile) {
+        self.chips = chips
+        self.rating = rating
+        self.place = place
+        self.profile = profile
+    }
 }
 
 public struct OnlineLobby: Codable, Sendable, Equatable {
@@ -41,10 +146,14 @@ public struct OnlineLobby: Codable, Sendable, Equatable {
     /// Koltuklardaki adlar (boş koltuk nil).
     public var names: [String?]
     public var hostSeat: Int
+    /// Koltuklardaki avatarlar.
+    public var avatars: [Int]
     /// Bu oyuncunun gizli anahtarı: bağlantı koparsa `rejoin` ile aynı koltuğa dönmek için.
     public var token: String
 
-    public init(code: String, seat: Int, names: [String?], hostSeat: Int, token: String = "") {
+    public init(code: String, seat: Int, names: [String?], hostSeat: Int, avatars: [Int] = [0, 0, 0, 0],
+                token: String = "") {
+        self.avatars = avatars
         self.code = code
         self.seat = seat
         self.names = names
@@ -63,6 +172,12 @@ public struct OnlineState: Codable, Sendable {
     public var totals: [Int]
     public var handNumber: Int
     public var handCount: Int
+    /// Döndürülmüş sırayla avatarlar.
+    public var avatars: [Int]
+    /// Hızlı maç (bahisli, reytingli) mı?
+    public var isRanked: Bool
+    /// Bu oyuncunun koltuk anahtarı (yeniden bağlanmak için; hızlı maçta bekleme odası olmadığından burada da gelir).
+    public var seatToken: String
     /// Masadan ayrılan (ya da süresini üst üste kaçıran) oyuncular: yerlerinde bot oynuyor.
     public var away: [Bool]
     /// Sıradaki insan oyuncunun kalan süresi (saniye); sıra bottaysa ya da el bittiyse nil.
@@ -72,7 +187,11 @@ public struct OnlineState: Codable, Sendable {
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
-                turnTimeLeft: Double? = nil, turnLimit: Double = 45) {
+                turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
+                isRanked: Bool = false, seatToken: String = "") {
+        self.seatToken = seatToken
+        self.avatars = avatars
+        self.isRanked = isRanked
         self.away = away
         self.turnTimeLeft = turnTimeLeft
         self.turnLimit = turnLimit

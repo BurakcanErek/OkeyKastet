@@ -1,16 +1,21 @@
 /// Açık masalar, davet koduna göre.
 actor Rooms {
+    private let ledger: Ledger
     private var rooms: [String: Room] = [:]
     /// Karışmayan harf ve rakamlar (0/O, 1/I yok).
     private static let alphabet = Array("ABCDEFGHJKLMNPRSTUVYZ23456789")
 
-    func create() -> Room {
+    init(ledger: Ledger) {
+        self.ledger = ledger
+    }
+
+    func create(ranked: Bool) -> Room {
         var code: String
         repeat {
             code = String((0..<4).map { _ in Self.alphabet.randomElement()! })
         } while rooms[code] != nil
         let key = code
-        let room = Room(code: key) { [weak self] in await self?.remove(key) }
+        let room = Room(code: key, ranked: ranked, ledger: ledger) { [weak self] in await self?.remove(key) }
         rooms[code] = room
         return room
     }
