@@ -889,12 +889,7 @@ struct OnlineView: View {
                 }
                 Spacer(minLength: 6)
                 if isHost {
-                    HStack(spacing: 6) {
-                        ForEach(GameOptions.handCounts, id: \.self) { count in
-                            Button("\(count) el") { handCount = count }
-                                .buttonStyle(KahvehaneButtonStyle(kind: handCount == count ? .brass : .wood, height: 30))
-                        }
-                    }
+                    handStepper
                     Button { session.send(.start(handCount: handCount)) } label: {
                         Label(missing == 0 ? "Oyunu başlat" : "\(missing) oyuncu bekleniyor",
                               systemImage: missing == 0 ? "play.fill" : "hourglass")
@@ -921,6 +916,36 @@ struct OnlineView: View {
         }
         .padding(18)
         .woodPanel(cornerRadius: 16)
+    }
+
+    /// El sayısı: − / + ile 1'er 1'er (en az 1, en çok 10).
+    private var handStepper: some View {
+        HStack(spacing: 10) {
+            Text("Oyun uzunluğu").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            stepButton("minus", enabled: handCount > TableHands.range.lowerBound) { handCount -= 1 }
+            Text("\(handCount) el")
+                .font(.system(size: 17, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(Theme.brassLight)
+                .contentTransition(.numericText())
+                .frame(minWidth: 56)
+            stepButton("plus", enabled: handCount < TableHands.range.upperBound) { handCount += 1 }
+        }
+        .animation(.snappy(duration: 0.2), value: handCount)
+        .onAppear { handCount = min(max(handCount, TableHands.range.lowerBound), TableHands.range.upperBound) }
+    }
+
+    private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(enabled ? Theme.wood : Theme.muted)
+                .frame(width: 34, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9).fill(enabled ? Theme.brass : Theme.woodPanel))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: enabled ? 0 : 1))
+        }
+        .disabled(!enabled)
+        .accessibilityLabel(icon == "plus" ? "El sayısını artır" : "El sayısını azalt")
     }
 
     private func sectionTitle(_ text: String) -> some View {

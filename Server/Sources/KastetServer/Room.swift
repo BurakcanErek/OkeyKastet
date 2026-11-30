@@ -234,7 +234,7 @@ actor Room {
                 seats[seat]?.client?.send(.failure("Oyun dört oyuncu toplanınca başlar."))
                 return
             }
-            handCount = [1, 3, 5, 7].contains(count) ? count : 5
+            handCount = TableHands.range.contains(count) ? count : TableHands.standard
             // Bekleme odasında kopan oyuncular artık oyunda: yerlerinde bot oynar, dönebilirler.
             lobbyGrace.values.forEach { $0.cancel() }
             lobbyGrace = [:]

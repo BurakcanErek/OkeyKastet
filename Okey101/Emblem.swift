@@ -5,7 +5,8 @@ struct Emblem: View {
     var height: CGFloat
 
     var body: some View {
-        Image("Emblem")
+        // Gece mavisi temada amblemin yeşil zemini laciverte çevrilmiş sürümü.
+        Image(Theme.palette == .midnight ? "EmblemMidnight" : "Emblem")
             .resizable()
             .scaledToFit()
             .frame(height: height)

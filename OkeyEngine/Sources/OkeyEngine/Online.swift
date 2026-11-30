@@ -54,6 +54,12 @@ public enum ServerMessage: Codable, Sendable {
     case turnExtended(chips: Int)
 }
 
+/// Arkadaş masasında masa sahibinin seçebileceği el sayısı.
+public enum TableHands {
+    public static let range = 1...10
+    public static let standard = 5
+}
+
 /// Çiple ek süre: sıra sendeyken her turda en çok `maxPerTurn` kez.
 public enum TurnTime {
     public static let extraSeconds = 30
