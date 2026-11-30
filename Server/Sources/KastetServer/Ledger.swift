@@ -33,6 +33,16 @@ struct Ledger: Sendable {
         }
     }
 
+    /// Oyuncudan çip alır; yetmezse nil. Dönen: yeni bakiye.
+    func charge(_ player: UUID, _ amount: Int) async throws -> Int? {
+        try await database().transaction { db in
+            guard let row = try await Player.find(player, on: db), row.chips >= amount else { return nil }
+            row.chips -= amount
+            try await row.save(on: db)
+            return row.chips
+        }
+    }
+
     /// Sıraları hesaplar, çip ve reytingi işler. Koltuk sırasına göre sonuçlar döner.
     func settle(_ entries: [Entry]) async -> [Int: MatchResult] {
         let places = Self.places(entries)

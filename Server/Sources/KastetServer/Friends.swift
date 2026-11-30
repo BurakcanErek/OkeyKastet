@@ -150,9 +150,15 @@ struct FriendRoutes: RouteCollection {
     func add(req: Request) async throws -> FriendsResponse {
         let player = try await req.player()
         let me = try player.requireID()
-        let code = try req.content.decode(FriendAdd.self).code.uppercased().trimmingCharacters(in: .whitespaces)
-        guard let target = try await Player.query(on: req.db).filter(\.$friendCode == code).first(),
-              let other = target.id else {
+        let body = try req.content.decode(FriendAdd.self)
+        let code = (body.code ?? "").uppercased().trimmingCharacters(in: .whitespaces)
+        let found: Player?
+        if let id = body.id.flatMap(UUID.init(uuidString:)) {
+            found = try await Player.find(id, on: req.db)
+        } else {
+            found = try await Player.query(on: req.db).filter(\.$friendCode == code).first()
+        }
+        guard let target = found, let other = target.id else {
             throw Abort(.notFound, reason: "Bu kodla bir oyuncu bulunamadı.")
         }
         guard other != me else { throw Abort(.badRequest, reason: "Kendi kodunu girdin.") }

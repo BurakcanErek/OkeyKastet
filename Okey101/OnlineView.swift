@@ -47,6 +47,7 @@ struct OnlineView: View {
         ZStack {
             if let model {
                 TableView(model: model, onExit: leaveTable)
+                    .environment(account)
                     .transition(.opacity)
             } else {
                 FeltTable { content.padding(.horizontal, 36).padding(.vertical, 10) }
@@ -73,6 +74,9 @@ struct OnlineView: View {
             if session.phase == .playing, model == nil, let state = session.latestState {
                 withAnimation { model = GameModel(online: session, state: state) }
             }
+        }
+        .onChange(of: session.chips) {
+            if let chips = session.chips { account.updateChips(chips) }
         }
         .onChange(of: session.lastResult) {
             if let result = session.lastResult { account.apply(result) }

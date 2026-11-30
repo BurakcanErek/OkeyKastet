@@ -32,6 +32,8 @@ struct TableView: View {
     /// Sıra bana geçince kısa süre görünen gösterge.
     @State private var showsTurnBanner = false
     @State private var showsScores = false
+    /// Çevrimiçi hesap (masada rakibi arkadaş eklemek ya da engellemek için); botlara karşı yok.
+    @Environment(Account.self) private var account: Account?
     /// Sıra bana her geçişte artar (titreşim için).
     @State private var turnSerial = 0
     /// Profili açılan rakibin koltuğu.
@@ -54,6 +56,14 @@ struct TableView: View {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
+                            // Sıra bendeyken kalan süre ıstakanın alt kenarında çubuk olarak.
+                            .overlay(alignment: .bottom) {
+                                if model.isMyTurn, let deadline = model.turnDeadline, !model.game.isOver {
+                                    TurnBar(deadline: deadline, limit: model.turnLimit, height: 5)
+                                        .padding(.horizontal, 16).padding(.bottom, 3)
+                                        .transition(.opacity)
+                                }
+                            }
                             // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
@@ -63,14 +73,15 @@ struct TableView: View {
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
                             }
-                            .overlay(alignment: .top) {
-                                ReactionBubble(model: model, seat: GameModel.human).offset(y: -30)
-                            }
+                            .reportFrame { drag.rackFrame = $0 }
                         rightActions
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
+
+                // Tepki balonları en üst katmanda: masanın ya da kartların arkasında kalmaz.
+                if model.isOnline { ReactionLayer(model: model, drag: drag) }
 
                 FlightLayer(flights: flights, context: model.game.context)
                 DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
@@ -97,7 +108,7 @@ struct TableView: View {
                 }
 
                 if let seat = shownProfile, let profile = model.profiles[seat] {
-                    OpponentProfile(profile: profile) {
+                    OpponentProfile(profile: profile, account: account) {
                         withAnimation(.snappy(duration: 0.25)) { shownProfile = nil }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -299,14 +310,15 @@ struct TableView: View {
                 .foregroundStyle(Theme.muted)
                 .padding(6)
         }
-        .overlay(alignment: .bottom) { statusPill.padding(.bottom, 6) }
-        // Tepkiler: masanın sol alt köşesinde yüzen düğme, seçici üstünde açılır.
-        .overlay(alignment: .bottomLeading) {
-            if model.isOnline {
-                ReactionCorner(isOpen: $showsReactions) { index in model.sendReaction(index) }
-                    .padding(8)
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 0) {
+                statusPill
+                if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
             }
+            .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
+            .padding(.bottom, 6)
         }
+
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -375,7 +387,7 @@ struct TableView: View {
     private var statusPill: some View {
         HStack(spacing: 7) {
             if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
-                TurnClock(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn)
+                TurnSeconds(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn)
             }
             if let message = model.message {
                 Text(message)
@@ -404,6 +416,24 @@ struct TableView: View {
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
     }
 
+    /// Çiple ek süre: "+30 sn · 50 çip".
+    private var extendButton: some View {
+        Button { model.extendTurn() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "timer").font(.system(size: 11, weight: .heavy))
+                Text("+\(TurnTime.extraSeconds) sn")
+                Text("·").opacity(0.5)
+                ChipIcon(size: 12)
+                Text("\(TurnTime.cost)")
+            }
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .foregroundStyle(Theme.cream)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .woodPanel(cornerRadius: 10, highlighted: true)
+        }
+        .accessibilityLabel("\(TurnTime.extraSeconds) saniye ek süre al, \(TurnTime.cost) çip")
+    }
+
     private var myTurnPill: Bool {
         model.isMyTurn && !model.game.isOver && model.message == nil
     }
@@ -425,6 +455,10 @@ struct TableView: View {
     /// Istakanın solu: dizme düğmeleri ve el bilgisi.
     private var leftActions: some View {
         VStack(spacing: 7) {
+            // Tepki düğmesi (çevrimiçinde): seçici yukarı, masanın üstüne açılır.
+            if model.isOnline {
+                ReactionCorner(isOpen: $showsReactions) { index in model.sendReaction(index) }
+            }
             Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
             Button("Çift diz") { withAnimation(.snappy) { model.arrangeByPairs() } }
@@ -610,29 +644,66 @@ private struct ExitConfirm: View {
 // MARK: - Tur süresi
 
 /// Çevrimiçinde sıradaki oyuncunun kalan süresi: azalan halka ve saniye. Son 10 saniyede kırmızı.
-private struct TurnClock: View {
+/// Kalan sürenin rengi: bol süre yeşil, yarıya inince sarı, son demlerde kırmızı (yumuşak geçişle).
+enum TurnColor {
+    static let calm = Color(hex: 0x5FD17A)
+    static let warn = Color(hex: 0xE8B53C)
+    static let alarm = Color(hex: 0xE0574A)
+
+    static func color(for fraction: Double) -> Color {
+        let f = min(1, max(0, fraction))
+        if f > 0.5 { return warn.mix(with: calm, by: (f - 0.5) / 0.5) }
+        if f > 0.2 { return alarm.mix(with: warn, by: (f - 0.2) / 0.3) }
+        return alarm
+    }
+}
+
+/// Kalan süre çubuğu: soldan sağa kısalır, rengi yeşilden kırmızıya döner.
+private struct TurnBar: View {
     let deadline: Date
     let limit: Double
-    /// Sıra bende mi (son saniyelerde titreşim/vurgu için).
+    var height: CGFloat = 5
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 20)) { context in
+            let left = max(0, deadline.timeIntervalSince(context.date))
+            let fraction = limit > 0 ? min(1, left / limit) : 0
+            let color = TurnColor.color(for: fraction)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.black.opacity(0.35))
+                    Capsule()
+                        .fill(LinearGradient(colors: [color.mix(with: .white, by: 0.25), color],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: max(height, geo.size.width * fraction))
+                        .shadow(color: color.opacity(fraction < 0.2 ? 0.8 : 0.4), radius: fraction < 0.2 ? 4 : 2)
+                }
+            }
+            .frame(height: height)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Durum yazısının yanındaki saniye sayısı (çubukla aynı renkte).
+private struct TurnSeconds: View {
+    let deadline: Date
+    let limit: Double
+    /// Sıra bende mi (son saniyelerde vurgu için).
     let mine: Bool
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
             let left = max(0, deadline.timeIntervalSince(context.date))
-            let urgent = left <= 10
-            let color = urgent ? Color(hex: 0xF08A7E) : Theme.brass
-            ZStack {
-                Circle().stroke(color.opacity(0.25), lineWidth: 2.5)
-                Circle()
-                    .trim(from: 0, to: limit > 0 ? left / limit : 0)
-                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(Int(left.rounded(.up)))")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundStyle(color)
-                    .monospacedDigit()
+            let fraction = limit > 0 ? left / limit : 0
+            let urgent = fraction < 0.2
+            HStack(spacing: 2) {
+                Image(systemName: "timer").font(.system(size: 9, weight: .heavy))
+                Text("\(Int(left.rounded(.up)))").monospacedDigit()
             }
-            .frame(width: 20, height: 20)
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .foregroundStyle(TurnColor.color(for: fraction))
             .scaleEffect(urgent && mine ? 1.12 : 1)
             .animation(.easeInOut(duration: 0.25), value: urgent)
         }
@@ -659,18 +730,17 @@ private struct PlayerCard: View {
         }
         .padding(.vertical, 8)
         .frame(width: 74)
+        .overlay(alignment: .bottom) {
+            if isTurn, let deadline = model.turnDeadline {
+                TurnBar(deadline: deadline, limit: model.turnLimit, height: 4)
+                    .padding(.horizontal, 10).padding(.bottom, 4)
+            }
+        }
         .woodPanel(cornerRadius: 14, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
         .contentShape(Rectangle())
         .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
-        // Tepki balonu kartın masaya bakan yanında.
-        .overlay(alignment: player == 1 ? .leading : .trailing) {
-            ReactionBubble(model: model, seat: player)
-                .fixedSize()
-                .offset(x: player == 1 ? -8 : 8)
-                .alignmentGuide(player == 1 ? .leading : .trailing) { d in player == 1 ? d.width : 0 }
-        }
     }
 }
 
@@ -688,14 +758,17 @@ private struct TopPlayerPill: View {
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
+        .overlay(alignment: .bottom) {
+            if isTurn, let deadline = model.turnDeadline {
+                TurnBar(deadline: deadline, limit: model.turnLimit, height: 3)
+                    .padding(.horizontal, 14).padding(.bottom, 1)
+            }
+        }
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
         .contentShape(Rectangle())
         .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
-        .overlay(alignment: .bottom) {
-            ReactionBubble(model: model, seat: player).fixedSize().offset(y: 34)
-        }
     }
 }
 
@@ -852,77 +925,83 @@ struct FlowLayout: Layout {
 
 // MARK: - Tepkiler ve profil
 
-/// Bir koltuğun tepki balonu (3 saniye görünür).
-private struct ReactionBubble: View {
+/// Bütün koltukların tepki balonları, sahibinin kartının yanında (3 saniye görünür).
+private struct ReactionLayer: View {
     let model: GameModel
-    let seat: Int
+    let drag: DragController
 
     var body: some View {
-        ZStack {
-            if let shown = model.reactions[seat] {
-                Text(Reactions.all[shown.index])
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Theme.wood)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Capsule().fill(Theme.cream))
-                    .overlay(Capsule().strokeBorder(Theme.brass, lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
-                    .id(shown.id)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(0..<4, id: \.self) { seat in
+                if let shown = model.reactions[seat], let place = placement(seat) {
+                    // 1×1'lik bir çapa noktası; balon ona göre hizalanır.
+                    Color.clear.frame(width: 1, height: 1)
+                        .overlay(alignment: place.alignment) {
+                            bubble(Reactions.all[shown.index])
+                                .fixedSize()
+                                .id(shown.id)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        }
+                        .position(place.point)
+                }
             }
         }
-        .animation(.spring(duration: 0.3, bounce: 0.4), value: model.reactions[seat]?.id)
+        .animation(.spring(duration: 0.3, bounce: 0.4), value: model.reactions.mapValues(\.id))
         .allowsHitTesting(false)
+    }
+
+    /// Balonun çapası ve hangi yöne açılacağı: sağdaki rakip için sola, soldaki için sağa,
+    /// karşıdaki için aşağı, benim için ıstakanın üstüne.
+    private func placement(_ seat: Int) -> (point: CGPoint, alignment: Alignment)? {
+        if seat == GameModel.human {
+            let rack = drag.rackFrame
+            guard rack != .zero else { return nil }
+            return (CGPoint(x: rack.midX, y: rack.minY - 8), .bottom)
+        }
+        guard let frame = drag.playerFrames[seat] else { return nil }
+        switch seat {
+        case 1: return (CGPoint(x: frame.minX - 8, y: frame.midY), .trailing)
+        case 3: return (CGPoint(x: frame.maxX + 8, y: frame.midY), .leading)
+        default: return (CGPoint(x: frame.midX, y: frame.maxY + 8), .top)
+        }
+    }
+
+    private func bubble(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 14, weight: .heavy, design: .rounded))
+            .foregroundStyle(Theme.wood)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Capsule().fill(Theme.cream))
+            .overlay(Capsule().strokeBorder(Theme.brass, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
     }
 }
 
-/// Masanın köşesindeki tepki düğmesi ve açılan seçici.
+/// Tepki düğmesi (sol alttaki düğmelerin üstünde); seçici düğmenin üstüne açılır, düzeni itmez.
 private struct ReactionCorner: View {
     @Binding var isOpen: Bool
     let onPick: (Int) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Button {
+            withAnimation(.spring(duration: 0.3, bounce: 0.3)) { isOpen.toggle() }
+        } label: {
+            Text(isOpen ? "✕" : "😊")
+                .font(.system(size: isOpen ? 11 : 15, weight: .bold))
+                .foregroundStyle(Theme.cream)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Theme.woodPanel.opacity(0.9)))
+                .overlay(Circle().strokeBorder(isOpen ? Theme.brass : Theme.woodEdge, lineWidth: 1))
+        }
+        .accessibilityLabel(isOpen ? "Tepkileri kapat" : "Tepki gönder")
+        .overlay(alignment: .bottomLeading) {
             if isOpen {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(66), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(Reactions.all.indices, id: \.self) { index in
-                        let parts = Self.split(Reactions.all[index])
-                        Button {
-                            onPick(index)
-                            withAnimation(.snappy(duration: 0.2)) { isOpen = false }
-                        } label: {
-                            VStack(spacing: 1) {
-                                Text(parts.emoji).font(.system(size: 20))
-                                Text(parts.text)
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .foregroundStyle(Theme.cream)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity).frame(height: 46)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Theme.woodPanel.opacity(0.96)))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
-                .transition(.scale(scale: 0.5, anchor: .bottomLeading).combined(with: .opacity))
+                palette
+                    .fixedSize()
+                    .offset(y: -38)
+                    .transition(.scale(scale: 0.5, anchor: .bottomLeading).combined(with: .opacity))
             }
-            Button {
-                withAnimation(.spring(duration: 0.3, bounce: 0.3)) { isOpen.toggle() }
-            } label: {
-                Text(isOpen ? "✕" : "😊")
-                    .font(.system(size: isOpen ? 15 : 20, weight: .bold))
-                    .foregroundStyle(Theme.wood)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom],
-                                                             startPoint: .top, endPoint: .bottom)))
-                    .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
-            }
-            .accessibilityLabel(isOpen ? "Tepkileri kapat" : "Tepki gönder")
         }
         .task(id: isOpen) {
             // Açık unutulursa kendiliğinden kapanır.
@@ -930,6 +1009,33 @@ private struct ReactionCorner: View {
             try? await Task.sleep(for: .seconds(6))
             withAnimation(.snappy(duration: 0.2)) { isOpen = false }
         }
+    }
+
+    private var palette: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 5), count: 4), spacing: 5) {
+            ForEach(Reactions.all.indices, id: \.self) { index in
+                let parts = Self.split(Reactions.all[index])
+                Button {
+                    onPick(index)
+                    withAnimation(.snappy(duration: 0.2)) { isOpen = false }
+                } label: {
+                    VStack(spacing: 0) {
+                        Text(parts.emoji).font(.system(size: 17))
+                        Text(parts.text)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.cream)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(7)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.woodPanel.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.woodEdge, lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
     }
 
     /// "👏 Bravo" → ("👏", "Bravo")
@@ -942,7 +1048,10 @@ private struct ReactionCorner: View {
 /// Rakibin profili: reyting, istatistik, kullandığı süsler ve rozetleri.
 private struct OpponentProfile: View {
     let profile: PublicProfile
+    let account: Account?
     let onClose: () -> Void
+    @State private var confirmsBlock = false
+    @State private var blocked = false
 
     var body: some View {
         ZStack {
@@ -983,11 +1092,78 @@ private struct OpponentProfile: View {
                 }
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
+                if let account, let id = profile.id, id != account.profile?.id {
+                    actions(account, id: id)
+                }
+                if let error = account?.error {
+                    Text(error).font(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: 0xF08A7E))
+                }
             }
             .padding(20)
             .frame(width: 440)
             .woodPanel(cornerRadius: 18)
+            .disabled(account?.isBusy == true)
         }
+        .task { await account?.refreshFriends() }
+    }
+
+    /// Arkadaşlık durumuna göre ekle / kabul et, ve engelle.
+    @ViewBuilder private func actions(_ account: Account, id: String) -> some View {
+        let friends = account.friends
+        if confirmsBlock {
+            VStack(spacing: 8) {
+                Text("\(profile.name) engellensin mi? Sana mesaj gönderemez ve seni ekleyemez.")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.cream)
+                    .multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    Button("Vazgeç") { withAnimation(.snappy(duration: 0.2)) { confirmsBlock = false } }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 38))
+                    DangerButton(title: "Engelle") {
+                        Task {
+                            if await account.block(id) {
+                                blocked = true
+                                confirmsBlock = false
+                            }
+                        }
+                    }
+                }
+            }
+        } else if blocked {
+            Label("Engellendi", systemImage: "hand.raised.fill")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.muted)
+        } else {
+            HStack(spacing: 10) {
+                if friends?.friends.contains(where: { $0.id == id }) == true {
+                    status("Arkadaşsınız", icon: "person.2.fill")
+                } else if friends?.outgoing.contains(where: { $0.id == id }) == true {
+                    status("İstek gönderildi", icon: "paperplane.fill")
+                } else if friends?.incoming.contains(where: { $0.id == id }) == true {
+                    Button { Task { await account.acceptFriend(id) } } label: {
+                        Label("İsteği kabul et", systemImage: "checkmark")
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                } else {
+                    Button { Task { _ = await account.addFriend(id: id) } } label: {
+                        Label("Arkadaş ekle", systemImage: "person.badge.plus")
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                }
+                Button { withAnimation(.snappy(duration: 0.2)) { confirmsBlock = true } } label: {
+                    Label("Engelle", systemImage: "hand.raised.fill")
+                }
+                .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 38))
+                .frame(width: 130)
+            }
+        }
+    }
+
+    private func status(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .foregroundStyle(Theme.brass)
+            .frame(maxWidth: .infinity).frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.2)))
     }
 
     private var badges: [ShopItem] {

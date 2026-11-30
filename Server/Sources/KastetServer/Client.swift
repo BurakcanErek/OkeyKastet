@@ -99,6 +99,19 @@ actor Client {
             }
             self.room = found
             self.seat = seat
+        case .extendTurn:
+            guard let room, let seat, let payer = await room.extensionPayer(seat: seat) else { return }
+            let ledger = Ledger(database: services.database)
+            guard let balance = try? await ledger.charge(payer, TurnTime.cost) else {
+                send(.failure("Ek süre için \(TurnTime.cost) çip gerekir."))
+                return
+            }
+            if await room.extendTurn(seat: seat) {
+                send(.turnExtended(chips: balance))
+            } else {
+                // Tur bu arada bitti: çip geri.
+                _ = try? await ledger.charge(payer, -TurnTime.cost)
+            }
         case .leave:
             await services.matchmaker.leave(self)
             guard let room, let seat else { return }

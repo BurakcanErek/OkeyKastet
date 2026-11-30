@@ -161,10 +161,10 @@ final class Account {
         if let fresh = try? await call("GET", "friends", as: FriendsResponse.self) { friends = fresh }
     }
 
-    /// Arkadaş koduyla istek gönderir; başarılıysa true.
-    func addFriend(code: String) async -> Bool {
+    /// Arkadaş koduyla ya da (masada tanışılan oyuncu için) hesap kimliğiyle istek gönderir; başarılıysa true.
+    func addFriend(code: String = "", id: String? = nil) async -> Bool {
         guard let fresh = await request({
-            try await self.call("POST", "friends/add", body: FriendAdd(code: code), as: FriendsResponse.self)
+            try await self.call("POST", "friends/add", body: FriendAdd(code: code, id: id), as: FriendsResponse.self)
         }) else { return false }
         friends = fresh
         return true
@@ -255,6 +255,11 @@ final class Account {
     func refresh() async {
         guard token != nil else { return }
         if let fresh = try? await call("GET", "me", as: PlayerProfile.self) { profile = fresh }
+    }
+
+    /// Masada değişen çip bakiyesi (ör. ek süre alındı).
+    func updateChips(_ value: Int) {
+        profile?.chips = value
     }
 
     /// Hızlı maç sonucu gelen güncel profil.

@@ -63,6 +63,16 @@ final class GameModel {
     var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
     /// Hızlı maç (bahisli, reytingli) mı?
     var isRanked: Bool { onlineState?.isRanked ?? false }
+    /// Bu turda daha kaç kez ek süre alınabilir.
+    var extensionsLeft: Int { onlineState?.extensionsLeft ?? 0 }
+    /// Şimdi çiple ek süre alınabilir mi (çevrimiçi, sıra bende, süre işliyor)?
+    var canExtendTurn: Bool { isOnline && isMyTurn && !game.isOver && turnDeadline != nil && extensionsLeft > 0 }
+
+    func extendTurn() {
+        guard canExtendTurn else { return }
+        online?.send(.extendTurn)
+    }
+
     /// Çevrimiçinde oyuncuların açık profilleri (bot koltuklarında nil).
     var profiles: [PublicProfile?] { onlineState?.profiles ?? [nil, nil, nil, nil] }
     /// Koltuklarda şu an gösterilen tepkiler: koltuk → (tepki sırası, kimlik).
@@ -112,6 +122,10 @@ final class GameModel {
         online.onState = { [weak self] in self?.apply($0) }
         online.onRejected = { [weak self] in self?.fail($0) }
         online.onReaction = { [weak self] seat, index in self?.showReaction(seat: seat, index: index) }
+        online.onTurnExtended = { [weak self] chips in
+            self?.message = "+\(TurnTime.extraSeconds) sn eklendi · \(chips.formatted()) çipin kaldı."
+            self?.emit([.myTurn])
+        }
         online.onFailure = { [weak self] text in
             self?.message = text
             self?.emit([.error])

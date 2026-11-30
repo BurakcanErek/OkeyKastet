@@ -22,6 +22,10 @@ final class OnlineSession {
     @ObservationIgnored var onFailure: ((String) -> Void)?
     /// Masada biri tepki gönderdi (koltuk, tepki sırası).
     @ObservationIgnored var onReaction: ((Int, Int) -> Void)?
+    /// Ek süre alındı (yeni çip bakiyesi).
+    @ObservationIgnored var onTurnExtended: ((Int) -> Void)?
+    /// Masadayken değişen çip bakiyesi (profil ekranı izler).
+    private(set) var chips: Int?
     /// Son hızlı maç sonucu (masa ekranı ve profil izler).
     private(set) var lastResult: MatchResult?
     /// Giriş yapınca alınan oturum anahtarı; her bağlantının ilk mesajı olarak gönderilir.
@@ -145,6 +149,9 @@ final class OnlineSession {
             onRejected?(error)
         case let .reaction(seat, index):
             onReaction?(seat, index)
+        case let .turnExtended(balance):
+            chips = balance
+            onTurnExtended?(balance)
         case let .failure(text):
             if isReconnecting {
                 // Koltuk artık yok (masa kapanmış): yeniden denemenin anlamı yok.

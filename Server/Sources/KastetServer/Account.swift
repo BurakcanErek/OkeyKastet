@@ -56,7 +56,8 @@ final class Player: Model, @unchecked Sendable {
     /// Masadaki diğer oyuncuların gördüğü profil.
     var card: PublicProfile {
         PublicProfile(name: name, avatar: avatar, rating: rating, games: games, wins: wins, equipped: equipped,
-                      badges: Shop.items.filter { $0.unlock != nil && owned.contains($0.id) }.map(\.id))
+                      badges: Shop.items.filter { $0.unlock != nil && owned.contains($0.id) }.map(\.id),
+                      id: id?.uuidString)
     }
 
     var owned: [String] {

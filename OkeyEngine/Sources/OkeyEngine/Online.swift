@@ -30,6 +30,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case react(Int)
     /// Deneme: masa sahibi boş koltuklara bot oturtur (yalnızca özel masada, oyun başlamadan).
     case addBots
+    /// Sıra bendeyken çiple ek süre al (`TurnTime`).
+    case extendTurn
 }
 
 /// Sunucudan uygulamaya.
@@ -48,6 +50,15 @@ public enum ServerMessage: Codable, Sendable {
     case result(MatchResult)
     /// Bir oyuncu tepki gönderdi; koltuk alıcıya göre döndürülmüştür (0 = kendisi).
     case reaction(seat: Int, index: Int)
+    /// Ek süre alındı; güncel çip bakiyesi.
+    case turnExtended(chips: Int)
+}
+
+/// Çiple ek süre: sıra sendeyken her turda en çok `maxPerTurn` kez.
+public enum TurnTime {
+    public static let extraSeconds = 30
+    public static let cost = 50
+    public static let maxPerTurn = 1
 }
 
 /// Masada gönderilebilen hazır tepkiler. Serbest yazı yok: denetim gerekmez.
@@ -62,6 +73,8 @@ public enum Reactions {
 
 /// Masada başka oyuncuların gördüğü profil: reyting, istatistik, kullandığı süsler ve rozetler.
 public struct PublicProfile: Codable, Sendable, Equatable {
+    /// Hesap kimliği (arkadaş ekleme ve engelleme için).
+    public var id: String?
     public var name: String
     public var avatar: Int
     public var rating: Int
@@ -73,7 +86,8 @@ public struct PublicProfile: Codable, Sendable, Equatable {
     public var badges: [String]
 
     public init(name: String, avatar: Int, rating: Int, games: Int, wins: Int,
-                equipped: [String: Int] = [:], badges: [String] = []) {
+                equipped: [String: Int] = [:], badges: [String] = [], id: String? = nil) {
+        self.id = id
         self.name = name
         self.avatar = avatar
         self.rating = rating
@@ -387,11 +401,15 @@ public struct OnlineState: Codable, Sendable {
     public var turnLimit: Double
     /// Döndürülmüş sırayla oyuncuların açık profilleri (bot koltuklarında nil).
     public var profiles: [PublicProfile?]
+    /// Bu turda daha kaç kez ek süre alınabilir (sıradaki oyuncu için).
+    public var extensionsLeft: Int
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
                 turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
-                isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil]) {
+                isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil],
+                extensionsLeft: Int = 0) {
+        self.extensionsLeft = extensionsLeft
         self.profiles = profiles
         self.seatToken = seatToken
         self.avatars = avatars
@@ -516,10 +534,13 @@ public struct FriendsResponse: Codable, Sendable, Equatable {
 
 /// `POST /friends/add`: arkadaş koduyla istek gönder (karşı taraf zaten istek gönderdiyse arkadaş olunur).
 public struct FriendAdd: Codable, Sendable {
-    public var code: String
+    /// Arkadaş kodu; ya da masada tanışılan oyuncu için hesap kimliği (`id`).
+    public var code: String?
+    public var id: String?
 
-    public init(code: String) {
+    public init(code: String? = nil, id: String? = nil) {
         self.code = code
+        self.id = id
     }
 }
 

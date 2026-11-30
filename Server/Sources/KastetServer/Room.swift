@@ -280,7 +280,7 @@ actor Room {
             self.game = game
             changed()
 
-        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots:
+        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .extendTurn:
             break
         }
     }
@@ -313,9 +313,10 @@ actor Room {
                 isBot: rotated(seats.map { $0?.isBot ?? true }),
                 totals: rotated(totals), handNumber: handNumber, handCount: handCount,
                 away: rotated(seats.map { $0.map { $0.isHuman && $0.isBot } ?? false }),
-                turnTimeLeft: timeLeft, turnLimit: Self.seconds(Self.turnLimit),
+                turnTimeLeft: timeLeft, turnLimit: Self.seconds(turnTotal),
                 avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
-                seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }))
+                seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }),
+                extensionsLeft: TurnTime.maxPerTurn - turnExtensions)
             client.send(.state(state))
         }
     }
@@ -347,15 +348,43 @@ actor Room {
         }
         let turn = TurnKey(game)
         if turnTask != nil, turnKey == turn { return }
-        turnTask?.cancel()
         turnKey = turn
-        let deadline = ContinuousClock.now.advanced(by: Self.turnLimit)
+        turnExtensions = 0
+        turnTotal = Self.turnLimit
+        startTurnTask(until: ContinuousClock.now.advanced(by: Self.turnLimit), turn: turn)
+    }
+
+    private func startTurnTask(until deadline: ContinuousClock.Instant, turn: TurnKey) {
+        turnTask?.cancel()
         turnDeadline = deadline
         turnTask = Task { [weak self] in
             try? await Task.sleep(until: deadline)
             guard !Task.isCancelled else { return }
             await self?.turnTimedOut(turn)
         }
+    }
+
+    // MARK: - Ek süre (çiple)
+
+    /// Bu turda alınan ek süre ve turun toplam süresi (geri sayım halkası için).
+    private var turnExtensions = 0
+    private var turnTotal: Duration = Room.turnLimit
+
+    /// Bu koltuk şimdi ek süre alabilir mi? Alabiliyorsa oyuncunun hesabı.
+    func extensionPayer(seat: Int) -> UUID? {
+        guard let game, !game.isOver, game.current == seat, turnDeadline != nil,
+              turnExtensions < TurnTime.maxPerTurn, let player = seats[seat], !player.isBot else { return nil }
+        return player.player
+    }
+
+    /// Ek süreyi ekler (çip alınmış olmalı). Tur bu arada bittiyse false: çip geri verilmeli.
+    func extendTurn(seat: Int) -> Bool {
+        guard extensionPayer(seat: seat) != nil, let deadline = turnDeadline, let turn = turnKey else { return false }
+        turnExtensions += 1
+        turnTotal += .seconds(TurnTime.extraSeconds)
+        startTurnTask(until: deadline.advanced(by: .seconds(TurnTime.extraSeconds)), turn: turn)
+        broadcastState()
+        return true
     }
 
     /// Bir turu tanımlar: sıra kimde ve şimdiye kadar kaç hamle yapıldı.
