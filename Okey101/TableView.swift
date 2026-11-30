@@ -29,6 +29,10 @@ struct TableView: View {
     @State private var confirmsExit = false
     @State private var showsMenu = false
     @State private var showsReactions = false
+    /// Sıra bana geçince kısa süre görünen gösterge.
+    @State private var showsTurnBanner = false
+    /// Sıra bana her geçişte artar (titreşim için).
+    @State private var turnSerial = 0
     /// Profili açılan rakibin koltuğu.
     @State private var shownProfile: Int?
 
@@ -48,6 +52,16 @@ struct TableView: View {
                     HStack(alignment: .center, spacing: 8) {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
+                            .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
+                            // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
+                            .overlay(alignment: .top) {
+                                if showsTurnBanner {
+                                    TurnBanner()
+                                        .offset(y: -16)
+                                        .allowsHitTesting(false)
+                                        .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                                }
+                            }
                             .overlay(alignment: .top) {
                                 ReactionBubble(model: model, seat: GameModel.human).offset(y: -30)
                             }
@@ -74,16 +88,6 @@ struct TableView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
 
-                if showsReactions {
-                    ReactionPalette { index in
-                        model.sendReaction(index)
-                        withAnimation(.snappy(duration: 0.2)) { showsReactions = false }
-                    } onClose: {
-                        withAnimation(.snappy(duration: 0.2)) { showsReactions = false }
-                    }
-                    .transition(.opacity)
-                }
-
                 if let seat = shownProfile, let profile = model.profiles[seat] {
                     OpponentProfile(profile: profile) {
                         withAnimation(.snappy(duration: 0.25)) { shownProfile = nil }
@@ -102,6 +106,17 @@ struct TableView: View {
             .coordinateSpace(.named(DragController.space))
             .foregroundStyle(Theme.cream)
             .onAppear { model.begin() }
+            .onChange(of: model.isMyTurn && !model.game.isOver) { _, mine in
+                guard mine else { return }
+                turnSerial += 1
+                let serial = turnSerial
+                withAnimation(.spring(duration: 0.35, bounce: 0.4)) { showsTurnBanner = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.1))
+                    if turnSerial == serial { withAnimation(.easeOut(duration: 0.3)) { showsTurnBanner = false } }
+                }
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: turnSerial)
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
             }
@@ -135,7 +150,6 @@ struct TableView: View {
         HStack(spacing: 10) {
             exitButton
             menuButton
-            if model.isOnline { reactionButton }
             Text("El \(model.handNumber) / \(model.handCount)")
                 .font(Theme.display(14, weight: .semibold))
                 .foregroundStyle(Theme.brass)
@@ -171,20 +185,6 @@ struct TableView: View {
                 .woodPanel(cornerRadius: 10)
         }
         .accessibilityLabel(model.isOnline ? "Masadan çık" : "Ana menüye dön")
-    }
-
-    /// Hazır tepkiler.
-    private var reactionButton: some View {
-        Button {
-            withAnimation(.snappy(duration: 0.2)) { showsReactions.toggle() }
-        } label: {
-            Image(systemName: "face.smiling")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.brass)
-                .frame(width: 34, height: 30)
-                .woodPanel(cornerRadius: 10, highlighted: showsReactions)
-        }
-        .accessibilityLabel("Tepki gönder")
     }
 
     /// Sol üstteki menü düğmesi: pirinç zeminli, panel Ayarlar sekmesinde açılır
@@ -284,6 +284,13 @@ struct TableView: View {
                 .padding(6)
         }
         .overlay(alignment: .bottom) { statusPill.padding(.bottom, 6) }
+        // Tepkiler: masanın sol alt köşesinde yüzen düğme, seçici üstünde açılır.
+        .overlay(alignment: .bottomLeading) {
+            if model.isOnline {
+                ReactionCorner(isOpen: $showsReactions) { index in model.sendReaction(index) }
+                    .padding(8)
+            }
+        }
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -358,7 +365,7 @@ struct TableView: View {
                     .onTapGesture { model.message = nil }
             } else {
                 Text(statusText)
-                    .foregroundStyle(Theme.brass)
+                    .foregroundStyle(myTurnPill ? Theme.wood : Theme.brass)
             }
         }
         .font(.system(size: 11, weight: .bold))
@@ -367,8 +374,20 @@ struct TableView: View {
         .padding(.horizontal, 14).padding(.vertical, 5)
         .contentTransition(.opacity)
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
+        // Sıra bendeyken hap pirinç zemine döner.
+        .background {
+            if myTurnPill {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: myTurnPill)
         .padding(.horizontal, 8)
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
+    }
+
+    private var myTurnPill: Bool {
+        model.isMyTurn && !model.game.isOver && model.message == nil
     }
 
     private var statusText: String {
@@ -837,29 +856,66 @@ private struct ReactionBubble: View {
     }
 }
 
-/// Hazır tepki seçici.
-private struct ReactionPalette: View {
+/// Masanın köşesindeki tepki düğmesi ve açılan seçici.
+private struct ReactionCorner: View {
+    @Binding var isOpen: Bool
     let onPick: (Int) -> Void
-    let onClose: () -> Void
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.black.opacity(0.25).ignoresSafeArea().onTapGesture(perform: onClose)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(132), spacing: 8), count: 4), spacing: 8) {
-                ForEach(Reactions.all.indices, id: \.self) { index in
-                    Button { onPick(index) } label: {
-                        Text(Reactions.all[index])
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(Theme.cream)
-                            .frame(maxWidth: .infinity).frame(height: 38)
-                            .woodPanel(cornerRadius: 10)
+        VStack(alignment: .leading, spacing: 8) {
+            if isOpen {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(66), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(Reactions.all.indices, id: \.self) { index in
+                        let parts = Self.split(Reactions.all[index])
+                        Button {
+                            onPick(index)
+                            withAnimation(.snappy(duration: 0.2)) { isOpen = false }
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text(parts.emoji).font(.system(size: 20))
+                                Text(parts.text)
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundStyle(Theme.cream)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity).frame(height: 46)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Theme.woodPanel.opacity(0.96)))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.woodEdge, lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                .transition(.scale(scale: 0.5, anchor: .bottomLeading).combined(with: .opacity))
             }
-            .padding(12)
-            .woodPanel(cornerRadius: 16)
-            .padding(.top, 52).padding(.leading, 16)
+            Button {
+                withAnimation(.spring(duration: 0.3, bounce: 0.3)) { isOpen.toggle() }
+            } label: {
+                Text(isOpen ? "✕" : "😊")
+                    .font(.system(size: isOpen ? 15 : 20, weight: .bold))
+                    .foregroundStyle(Theme.wood)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom],
+                                                             startPoint: .top, endPoint: .bottom)))
+                    .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
+            }
+            .accessibilityLabel(isOpen ? "Tepkileri kapat" : "Tepki gönder")
         }
+        .task(id: isOpen) {
+            // Açık unutulursa kendiliğinden kapanır.
+            guard isOpen else { return }
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.snappy(duration: 0.2)) { isOpen = false }
+        }
+    }
+
+    /// "👏 Bravo" → ("👏", "Bravo")
+    private static func split(_ reaction: String) -> (emoji: String, text: String) {
+        let parts = reaction.split(separator: " ", maxSplits: 1).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
     }
 }
 
@@ -938,5 +994,50 @@ private struct OpponentProfile: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.22)))
+    }
+}
+
+// MARK: - Sıra göstergesi
+
+/// Sıra bendeyken ıstakanın çevresinde yavaşça nabız gibi atan pirinç çerçeve.
+private struct TurnGlow: View {
+    let active: Bool
+
+    var body: some View {
+        if active {
+            PhaseAnimator([0.35, 1.0]) { phase in
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Theme.brassLight, lineWidth: 2.5)
+                    .shadow(color: Theme.brass.opacity(0.8 * phase), radius: 10)
+                    .opacity(phase)
+                    .padding(-3)
+            } animation: { _ in .easeInOut(duration: 0.9) }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Sıra bana geçince ortada kısa süre görünen işaret.
+private struct TurnBanner: View {
+    var body: some View {
+        Label("Sıra sende", systemImage: "arrowtriangle.down.fill")
+            .labelStyle(TrailingIcon())
+            .font(.system(size: 13, weight: .heavy, design: .rounded))
+            .foregroundStyle(Theme.wood)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(Capsule().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom],
+                                                      startPoint: .top, endPoint: .bottom)))
+            .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+    }
+
+    /// Yazı önce, küçük ok sonra.
+    private struct TrailingIcon: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 5) {
+                configuration.title
+                configuration.icon.font(.system(size: 8, weight: .heavy))
+            }
+        }
     }
 }

@@ -67,6 +67,8 @@ actor Room {
     private var emptyTask: Task<Void, Never>?
     private let onEmpty: @Sendable () async -> Void
 
+    /// Denemede boş koltuklara oturan botların adları.
+    private static let botNames = ["Ayşe", "Elif", "Mert", "Can"]
     private static let botDelay: Duration = .milliseconds(Int(ProcessInfo.processInfo.environment["BOT_DELAY_MS"] ?? "") ?? 900)
     /// Hızlı maçın el sayısı; denemede `QUICK_HANDS` ile değiştirilebilir.
     private static let quickHands = Int(ProcessInfo.processInfo.environment["QUICK_HANDS"] ?? "") ?? Chips.quickHands
@@ -238,6 +240,15 @@ actor Room {
             lobbyGrace = [:]
             startHand()
 
+        case .addBots:
+            // Deneme amaçlı: özel masada boş koltuklara bot oturur (çip ve reyting zaten yok).
+            guard seat == hostSeat, game == nil, !isRanked else { return }
+            var unused = Self.botNames.filter { name in !seats.contains { $0?.name == name } }
+            for index in seats.indices where seats[index] == nil {
+                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
+            }
+            sendLobby()
+
         case .nextHand:
             guard let game, let outcome = game.outcome, handNumber < handCount else { return }
             totals = zip(totals, outcome.scores).map(+)
@@ -269,7 +280,7 @@ actor Room {
             self.game = game
             changed()
 
-        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react:
+        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots:
             break
         }
     }

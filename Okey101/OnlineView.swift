@@ -898,6 +898,15 @@ struct OnlineView: View {
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
                     .disabled(missing > 0)
                     .opacity(missing > 0 ? 0.55 : 1)
+                    #if DEBUG
+                    // Yalnızca Xcode'dan derlenen sürümde: tek başına denemek için boş koltuklara bot.
+                    if missing > 0 {
+                        Button { session.send(.addBots) } label: {
+                            Label("Boş yerlere bot ekle (deneme)", systemImage: "cpu")
+                        }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 32))
+                    }
+                    #endif
                 } else {
                     Text(missing == 0 ? "Masa sahibinin oyunu başlatması bekleniyor…"
                                       : "Masa dolunca oyun başlayabilir (\(missing) kişi eksik).")

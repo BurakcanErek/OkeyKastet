@@ -28,6 +28,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case nextHand
     /// Masaya hazır tepki gönder (`Reactions.all` sırası).
     case react(Int)
+    /// Deneme: masa sahibi boş koltuklara bot oturtur (yalnızca özel masada, oyun başlamadan).
+    case addBots
 }
 
 /// Sunucudan uygulamaya.
