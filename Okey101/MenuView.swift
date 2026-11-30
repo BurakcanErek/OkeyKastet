@@ -33,14 +33,16 @@ struct RootView: View {
     }
 }
 
-/// Giriş ekranı: solda ıstakada logo ve başlık, sağda düğmeler.
+/// Giriş ekranı: solda logo, sağda iki büyük seçenek — çevrimdışı (botlara karşı) ve çevrimiçi.
+/// Çevrimdışında kayıtlı oyun varsa önce devam mı yeni oyun mu diye sorulur.
 struct MenuView: View {
     let onPlay: () -> Void
     /// Kayıtlı oyundan devam.
     let onResume: () -> Void
-    /// Çevrimiçi masa (arkadaşlarla, davet koduyla).
+    /// Çevrimiçi: giriş, profil, hızlı maç ve arkadaşlarla masa.
     let onOnline: () -> Void
     @State private var showsSettings = false
+    @State private var offlineChoice: SavedGame?
 
     var body: some View {
         FeltTable {
@@ -53,44 +55,26 @@ struct MenuView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                VStack(spacing: 10) {
-                    if let saved = SavedGame.load() {
-                        Button(action: onResume) {
-                            VStack(spacing: 2) {
-                                Label("Devam et", systemImage: "play.fill")
-                                Text("El \(saved.handNumber) · kaldığın yerden")
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                    .opacity(0.75)
-                            }
+                VStack(spacing: 12) {
+                    ModeCard(icon: "globe", title: "Çevrimiçi",
+                             detail: "Hızlı maç · arkadaşlarınla masa", action: onOnline)
+                    ModeCard(icon: "person.fill", title: "Çevrimdışı",
+                             detail: "Botlara karşı · internet gerekmez") {
+                        if let saved = SavedGame.load() {
+                            withAnimation(.snappy(duration: 0.25)) { offlineChoice = saved }
+                        } else {
+                            onPlay()
                         }
-                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 58))
-                        .font(Theme.display(19))
-                        Button("Yeni oyun", action: onPlay)
-                            .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
-                    } else {
-                        Button(action: onPlay) {
-                            Label("Masaya otur", systemImage: "play.fill")
-                        }
-                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 58))
-                        .font(Theme.display(19))
                     }
 
-                    Button(action: onOnline) {
-                        HStack {
-                            Label("Çevrimiçi masa", systemImage: "person.3.fill")
-                            Spacer()
-                            Text("Arkadaşlarınla")
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(Theme.brass)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(Theme.brass.opacity(0.18)))
-                        }
-                        .padding(.horizontal, 16)
+                    Button { withAnimation(.snappy(duration: 0.25)) { showsSettings = true } } label: {
+                        Label("Ayarlar ve kurallar", systemImage: "gearshape.fill")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.brass)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .woodPanel(cornerRadius: 10)
                     }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 48))
-
-                    Button("Ayarlar ve kurallar") { withAnimation(.snappy(duration: 0.25)) { showsSettings = true } }
-                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 46))
+                    .padding(.top, 2)
                 }
                 .frame(width: 320)
             }
@@ -98,10 +82,101 @@ struct MenuView: View {
             .padding(.vertical, 24)
         }
         .overlay {
+            if let saved = offlineChoice {
+                OfflineChoice(saved: saved,
+                              onResume: onResume,
+                              onNew: onPlay) {
+                    withAnimation(.snappy(duration: 0.25)) { offlineChoice = nil }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
             if showsSettings {
                 GamePanel(tabs: [.settings, .rules]) { withAnimation(.snappy(duration: 0.25)) { showsSettings = false } }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
+        }
+    }
+}
+
+/// Giriş ekranındaki büyük seçenek kartı.
+private struct ModeCard: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.wood)
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom],
+                                                             startPoint: .top, endPoint: .bottom)))
+                    .overlay(Circle().strokeBorder(Theme.brassLight, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.display(22)).foregroundStyle(Theme.brassLight)
+                    Text(detail)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(Theme.brass)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 84)
+            .woodPanel(cornerRadius: 16)
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// Basınca hafifçe küçülen düğme.
+private struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// Kayıtlı oyun varken: kaldığın yerden devam mı, yeni oyun mu?
+private struct OfflineChoice: View {
+    let saved: SavedGame
+    let onResume: () -> Void
+    let onNew: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onCancel)
+            VStack(spacing: 12) {
+                Text("Çevrimdışı").font(Theme.display(22)).foregroundStyle(Theme.brassLight)
+                Text("Yarım kalan bir oyunun var.")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                Button(action: onResume) {
+                    VStack(spacing: 2) {
+                        Label("Devam et", systemImage: "play.fill")
+                        Text("El \(saved.handNumber) · kaldığın yerden")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .opacity(0.75)
+                    }
+                }
+                .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 54))
+                .font(Theme.display(18))
+                Button("Yeni oyun", action: onNew)
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+            }
+            .padding(.horizontal, 24).padding(.vertical, 20)
+            .frame(width: 320)
+            .woodPanel(cornerRadius: 18)
         }
     }
 }
