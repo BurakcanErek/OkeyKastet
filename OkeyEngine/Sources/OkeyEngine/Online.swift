@@ -446,3 +446,196 @@ extension KastetGame {
         return result
     }
 }
+
+// MARK: - Arkadaşlar
+
+/// Arkadaş listesindeki bir oyuncu.
+public struct FriendInfo: Codable, Sendable, Equatable, Identifiable {
+    /// Oyuncunun hesap kimliği (UUID metni).
+    public var id: String
+    public var name: String
+    public var avatar: Int
+    public var rating: Int
+    public var games: Int
+    public var wins: Int
+    /// Son bir dakika içinde uygulamada görüldü mü?
+    public var online: Bool
+
+    public init(id: String, name: String, avatar: Int, rating: Int, games: Int, wins: Int, online: Bool) {
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+        self.rating = rating
+        self.games = games
+        self.wins = wins
+        self.online = online
+    }
+}
+
+/// Bir arkadaşın masaya çağrısı (2 dakika geçerli).
+public struct TableInvite: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var from: String
+    public var avatar: Int
+    /// Masa kodu.
+    public var code: String
+
+    public init(id: String, from: String, avatar: Int, code: String) {
+        self.id = id
+        self.from = from
+        self.avatar = avatar
+        self.code = code
+    }
+}
+
+/// `GET /friends`: oyuncu kodu, arkadaşlar, bekleyen istekler ve masaya çağrılar.
+public struct FriendsResponse: Codable, Sendable, Equatable {
+    /// Bu oyuncunun arkadaş kodu (başkaları bununla ekler).
+    public var code: String
+    public var friends: [FriendInfo]
+    /// Bu oyuncuya gelen istekler.
+    public var incoming: [FriendInfo]
+    /// Bu oyuncunun gönderdiği, kabul bekleyen istekler.
+    public var outgoing: [FriendInfo]
+    public var invites: [TableInvite]
+    /// Okunmamış mesaj sayıları: arkadaş kimliği → sayı.
+    public var unread: [String: Int]
+
+    public init(code: String, friends: [FriendInfo], incoming: [FriendInfo], outgoing: [FriendInfo], invites: [TableInvite],
+                unread: [String: Int] = [:]) {
+        self.unread = unread
+        self.code = code
+        self.friends = friends
+        self.incoming = incoming
+        self.outgoing = outgoing
+        self.invites = invites
+    }
+}
+
+/// `POST /friends/add`: arkadaş koduyla istek gönder (karşı taraf zaten istek gönderdiyse arkadaş olunur).
+public struct FriendAdd: Codable, Sendable {
+    public var code: String
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
+/// `POST /friends/accept` ve `/friends/remove`: isteği kabul et; isteği reddet, geri çek ya da arkadaşlıktan çıkar.
+public struct FriendAction: Codable, Sendable {
+    /// Karşı oyuncunun kimliği.
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+/// `POST /friends/invite`: bir arkadaşı özel masaya çağır.
+public struct FriendInvite: Codable, Sendable {
+    public var id: String
+    public var code: String
+
+    public init(id: String, code: String) {
+        self.id = id
+        self.code = code
+    }
+}
+
+// MARK: - Sıralama
+
+public struct LeaderRow: Codable, Sendable, Equatable, Identifiable {
+    public var rank: Int
+    public var id: String
+    public var name: String
+    public var avatar: Int
+    public var rating: Int
+    public var games: Int
+    public var wins: Int
+
+    public init(rank: Int, id: String, name: String, avatar: Int, rating: Int, games: Int, wins: Int) {
+        self.rank = rank
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+        self.rating = rating
+        self.games = games
+        self.wins = wins
+    }
+}
+
+/// `GET /leaderboard`: en az bir hızlı maç oynamış oyuncular arasında reytinge göre ilk 50 ve bu oyuncunun sırası.
+public struct Leaderboard: Codable, Sendable, Equatable {
+    public var top: [LeaderRow]
+    /// Bu oyuncu (henüz maç oynamadıysa nil).
+    public var me: LeaderRow?
+
+    public init(top: [LeaderRow], me: LeaderRow?) {
+        self.top = top
+        self.me = me
+    }
+}
+
+// MARK: - Mesajlar
+
+/// Arkadaşlar arası mesaj.
+public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    /// Gönderenin hesap kimliği.
+    public var from: String
+    public var text: String
+    /// Gönderilme zamanı (1970'ten beri saniye).
+    public var sentAt: Double
+
+    public init(id: String, from: String, text: String, sentAt: Double) {
+        self.id = id
+        self.from = from
+        self.text = text
+        self.sentAt = sentAt
+    }
+}
+
+/// `POST /messages`: arkadaşa mesaj.
+public struct SendMessage: Codable, Sendable {
+    /// Alıcının hesap kimliği.
+    public var to: String
+    public var text: String
+
+    public init(to: String, text: String) {
+        self.to = to
+        self.text = text
+    }
+}
+
+public enum Chat {
+    /// Bir mesajın en çok uzunluğu.
+    public static let maxLength = 300
+}
+
+/// `POST /reports`: oyuncuyu (isteğe bağlı olarak bir mesajını) şikayet et.
+public struct Report: Codable, Sendable {
+    public var id: String
+    public var messageID: String?
+    public var reason: String
+
+    public init(id: String, messageID: String?, reason: String) {
+        self.id = id
+        self.messageID = messageID
+        self.reason = reason
+    }
+}
+
+/// `GET /conversations`: arkadaşlarla yazışmalar, en yenisi önce.
+public struct Conversation: Codable, Sendable, Equatable, Identifiable {
+    public var friend: FriendInfo
+    public var last: ChatMessage
+    public var unread: Int
+
+    public var id: String { friend.id }
+
+    public init(friend: FriendInfo, last: ChatMessage, unread: Int) {
+        self.friend = friend
+        self.last = last
+        self.unread = unread
+    }
+}

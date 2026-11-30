@@ -47,6 +47,12 @@ struct LegalRoutes: RouteCollection {
     <li><b>Misafir girişi:</b> telefonunda rastgele üretilen bir anahtar. Sunucuda yalnızca geri çözülemeyen özeti saklanır.</li>
     <li><b>Oyun bilgileri:</b> çip bakiyen, reytingin, oynadığın ve kazandığın oyun sayısı, sahip olduğun ıstakalar ve
     günlük hediyeyi en son ne zaman aldığın.</li>
+    <li><b>Arkadaşlar:</b> arkadaş kodun, arkadaş listen ve istekler; arkadaşlarına "çevrimiçi" görünmen için
+    uygulamada en son ne zaman görüldüğün. Arkadaşların adını, avatarını, reytingini ve oyun sayılarını görür.</li>
+    <li><b>Mesajlar:</b> arkadaşlarınla yazıştığın mesajlar, yalnızca ikinizin görmesi için saklanır. Kaba sözcükler
+    otomatik olarak yıldızlanır. Bir oyuncuyu şikayet edersen şikayet nedeni ve ilgili mesaj incelemek üzere saklanır.
+    İstediğin oyuncuyu engelleyebilirsin.</li>
+    <li><b>Sıralama:</b> hızlı maç oynadıysan adın, avatarın ve reytingin genel sıralamada herkese görünür.</li>
     <li><b>Satın almalar:</b> App Store'dan çip aldığında işlem numarası, paket ve tarih (aynı satın alma iki kez
     sayılmasın diye). Ödeme bilgilerini yalnızca Apple işler; kart bilgilerini görmeyiz.</li>
     </ul>

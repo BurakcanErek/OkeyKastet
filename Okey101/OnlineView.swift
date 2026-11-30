@@ -15,7 +15,25 @@ struct OnlineView: View {
     @State private var nameDraft = ""
     @State private var editsProfile = false
     @State private var joinsByCode = false
-    @State private var showsShop = false
+    @State private var page = Page.home
+    /// Açık yazışma.
+    @State private var chatWith: FriendInfo?
+    /// Kapatılan masa çağrıları.
+    @State private var dismissedInvites: Set<String> = []
+
+    private enum Page {
+        case home, messages, friends, ranking, shop
+
+        var title: String {
+            switch self {
+            case .home: "Çevrimiçi"
+            case .messages: "Mesajlar"
+            case .shop: "Mağaza"
+            case .friends: "Arkadaşlar"
+            case .ranking: "Sıralama"
+            }
+        }
+    }
     @State private var confirmsDelete = false
     /// Mağaza sekmesi; nil: çip paketleri.
     @State private var shopKind: ShopKind? = .rack
@@ -31,11 +49,18 @@ struct OnlineView: View {
                 TableView(model: model, onExit: leaveTable)
                     .transition(.opacity)
             } else {
-                FeltTable { content.padding(.horizontal, 36).padding(.vertical, 16) }
+                FeltTable { content.padding(.horizontal, 36).padding(.vertical, 10) }
                     .transition(.opacity)
                 if case let .matching(players) = session.phase {
                     MatchingPanel(players: players) { session.cancelMatch() }
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+                if let friend = chatWith {
+                    ChatView(account: account, friend: friend) {
+                        withAnimation(.snappy(duration: 0.25)) { chatWith = nil }
+                        Task { await account.loadConversations() }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
                 if editsProfile, let profile = account.profile {
                     profileEditor(profile)
@@ -65,6 +90,13 @@ struct OnlineView: View {
             chipShop.start(account: account)
             await chipShop.load()
         }
+        // Arkadaşlar: çevrimiçi durumu, istekler ve masaya çağrılar 15 saniyede bir tazelenir.
+        .task(id: account.isSignedIn) {
+            while account.isSignedIn, !Task.isCancelled {
+                await account.refreshFriends()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
         .onDisappear {
             session.disconnect()
             chipShop.stop()
@@ -84,8 +116,8 @@ struct OnlineView: View {
             withAnimation(.snappy(duration: 0.25)) { session.disconnect() }
             Task { await account.refresh() }
         default:
-            if showsShop {
-                withAnimation(.snappy(duration: 0.25)) { showsShop = false }
+            if page != .home {
+                withAnimation(.snappy(duration: 0.25)) { page = .home }
                 pendingPurchase = nil
                 return
             }
@@ -108,11 +140,36 @@ struct OnlineView: View {
                 case let .lobby(lobby):
                     waitingRoom(lobby)
                 default:
-                    if showsShop {
-                        shop(profile)
-                    } else {
-                        home(profile)
+                    ZStack(alignment: .top) {
+                        switch page {
+                        case .home: home(profile)
+                        case .shop: shop(profile)
+                        case .friends: FriendsPage(account: account) { friend in
+                            withAnimation(.snappy(duration: 0.25)) { chatWith = friend }
+                        }
+                        case .ranking: RankingPage(account: account)
+                        case .messages:
+                            MessagesPage(account: account) { friend in
+                                withAnimation(.snappy(duration: 0.25)) { chatWith = friend }
+                            } onFriends: {
+                                withAnimation(.snappy(duration: 0.25)) { page = .friends }
+                            }
+                        }
+                        // Masa çağrısı sayfanın üstünde yüzer (yatay ekranda yer dar).
+                        if let invite = pendingInvite {
+                            InviteBanner(invite: invite) {
+                                dismissedInvites.insert(invite.id)
+                                withAnimation(.snappy(duration: 0.25)) { page = .home }
+                                session.join(code: invite.code)
+                            } onDismiss: {
+                                withAnimation(.snappy(duration: 0.2)) { _ = dismissedInvites.insert(invite.id) }
+                            }
+                            .frame(maxWidth: 520)
+                            .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        }
                     }
+                    .animation(.snappy(duration: 0.25), value: pendingInvite?.id)
                 }
             } else {
                 signIn
@@ -120,8 +177,16 @@ struct OnlineView: View {
             if let error = account.error ?? failure {
                 Text(error).font(.system(size: 12, weight: .bold)).foregroundStyle(Color(hex: 0xF08A7E))
             }
+            if account.isSignedIn, session.phase == .idle || failure != nil {
+                tabBar
+            }
         }
         .foregroundStyle(Theme.cream)
+    }
+
+    /// Gösterilecek ilk masa çağrısı.
+    private var pendingInvite: TableInvite? {
+        account.friends?.invites.first { !dismissedInvites.contains($0.id) }
     }
 
     private var failure: String? {
@@ -140,21 +205,62 @@ struct OnlineView: View {
             }
             .frame(width: 110, alignment: .leading)
             Spacer()
-            Text(showsShop ? "Mağaza" : "Çevrimiçi").font(Theme.display(22)).foregroundStyle(Theme.brass)
+            Text(page.title).font(Theme.display(22)).foregroundStyle(Theme.brass)
             Spacer()
-            Group {
-                if account.isSignedIn, !showsShop, session.phase == .idle || failure != nil {
-                    Button { withAnimation(.snappy(duration: 0.25)) { showsShop = true } } label: {
-                        Label("Mağaza", systemImage: "bag.fill")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(Theme.brass)
-                            .padding(.horizontal, 12).frame(height: 32)
-                            .woodPanel(cornerRadius: 10)
-                    }
+            Color.clear.frame(width: 110, height: 1)
+        }
+    }
+
+    // MARK: Alt sekmeler
+
+    private var tabBar: some View {
+        HStack(spacing: 4) {
+            tabItem(.home, "Profil", icon: "person.crop.circle.fill")
+            tabItem(.messages, "Mesajlar", icon: "bubble.left.and.bubble.right.fill", badge: account.unreadTotal)
+            tabItem(.friends, "Arkadaşlar", icon: "person.2.fill", badge: account.friends?.incoming.count ?? 0)
+            tabItem(.ranking, "Sıralama", icon: "trophy.fill")
+            tabItem(.shop, "Mağaza", icon: "bag.fill")
+        }
+        .padding(4)
+        .background(Capsule().fill(Theme.woodPanel.opacity(0.92)))
+        .overlay(Capsule().strokeBorder(Theme.woodEdge, lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+        .frame(maxWidth: 600)
+    }
+
+    private func tabItem(_ target: Page, _ title: String, icon: String, badge: Int = 0) -> some View {
+        let selected = page == target
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                page = target
+                pendingPurchase = nil
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 13, weight: .bold))
+                Text(title).font(.system(size: 12, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(selected ? Theme.wood : Theme.muted)
+            .frame(maxWidth: .infinity).frame(height: 32)
+            .background {
+                if selected {
+                    Capsule().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
                 }
             }
-            .frame(width: 110, alignment: .trailing)
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 17, minHeight: 17)
+                        .background(Circle().fill(Color(hex: 0xC0392B)))
+                        .offset(x: -4, y: -5)
+                }
+            }
+            .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func loading(_ text: String) -> some View {
@@ -225,7 +331,7 @@ struct OnlineView: View {
     }
 
     private func profileCard(_ profile: PlayerProfile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.snappy(duration: 0.25)) { editsProfile = true } } label: {
                 HStack(spacing: 12) {
                     Avatar(name: profile.name, size: 52, style: profile.avatar)
@@ -249,33 +355,36 @@ struct OnlineView: View {
                 statTile("Galibiyet", profile.wins)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    ChipIcon(size: 26)
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    ChipIcon(size: 22)
                     Text(profile.chips, format: .number)
-                        .font(.system(size: 28, weight: .heavy, design: .rounded).monospacedDigit())
+                        .font(.system(size: 22, weight: .heavy, design: .rounded).monospacedDigit())
                         .foregroundStyle(Theme.brassLight)
                         .contentTransition(.numericText())
                         .animation(.snappy, value: profile.chips)
-                    Text("çip").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.muted)
+                    Text("çip").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
                 }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
                 if profile.dailyAvailable {
                     Button {
                         Task { await account.claimDaily() }
                     } label: {
-                        Label("Günlük hediye  +\(Chips.daily)", systemImage: "gift.fill")
+                        Label("+\(Chips.daily)", systemImage: "gift.fill")
                     }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 34))
+                    .frame(width: 92)
+                    .accessibilityLabel("Günlük hediye: \(Chips.daily) çip")
                 } else {
                     DailyCountdown { Task { await account.refresh() } }
-                        .frame(height: 38)
                 }
             }
-            .padding(12)
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
         }
-        .padding(16)
+        .padding(14)
         .woodPanel(cornerRadius: 16)
         .disabled(account.isBusy)
     }
@@ -752,6 +861,8 @@ struct OnlineView: View {
                     Text("Bağlantı koptu — yeniden bağlanılıyor…")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                 }
+                InviteFriendsList(account: account, code: lobby.code)
+                    .padding(.top, 6)
             }
             .frame(maxWidth: .infinity)
 

@@ -20,6 +20,10 @@ final class Player: Model, @unchecked Sendable {
     @Field(key: "games") var games: Int
     @Field(key: "wins") var wins: Int
     @OptionalField(key: "last_daily") var lastDaily: Date?
+    /// Arkadaşların bu oyuncuyu eklediği kod (ilk istekte üretilir).
+    @OptionalField(key: "friend_code") var friendCode: String?
+    /// Uygulamada en son görüldüğü an (arkadaş listesinde "çevrimiçi").
+    @OptionalField(key: "last_seen") var lastSeen: Date?
     /// Sahip olunan ürünler, virgülle: "rack.3,table.1".
     @Field(key: "items") var itemsRaw: String
     /// Kullanılan ürünler: "rack:3,table:1".
@@ -243,6 +247,16 @@ struct AccountRoutes: RouteCollection {
         if let subject = player.appleSubject, let code = body?.appleCode {
             await AppleAccount.revoke(code: code, subject: subject, on: req)
         }
+        let id = try player.requireID()
+        try await Friendship.query(on: req.db).group(.or) { group in
+            group.filter(\.$requester == id).filter(\.$addressee == id)
+        }.delete()
+        try await Message.query(on: req.db).group(.or) { group in
+            group.filter(\.$sender == id).filter(\.$recipient == id)
+        }.delete()
+        try await Block.query(on: req.db).group(.or) { group in
+            group.filter(\.$blocker == id).filter(\.$blocked == id)
+        }.delete()
         try await player.delete(on: req.db)
         return .noContent
     }

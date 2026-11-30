@@ -41,6 +41,18 @@ Uygulama dört tüketilebilir ürün satar (kimlikler `OkeyEngine` → `ChipStor
 **Yerelde deneme (simülatör):** Xcode → Product → Scheme → Edit Scheme → Run → Options → *StoreKit Configuration*: `Okey101.storekit`.
 Sunucuyu `ALLOW_XCODE_PURCHASES=1` ile başlat (bu imzasız deneme işlemlerini kabul eder; **yayında asla açma**).
 
+## Kullanıcı içeriği (mesajlar, oyuncu adları) — Kural 1.2
+
+Apple, kullanıcıların yazdığı içerik olan uygulamalarda şunları ister; hepsi var:
+- Uygunsuz içerik süzgeci: `ProfanityFilter` (sunucu), kaba sözcükleri yıldızlar
+- Şikayet: sohbet → … → Şikayet et (`reports` tablosu)
+- Engelleme: arkadaş → … → Engelle ya da sohbetten
+- İletişim adresi: gizlilik sayfasında (`CONTACT_EMAIL`)
+
+**Şikayetlere 24 saat içinde bakılmalı.** Şimdilik veritabanından:
+`select created_at, reporter, reported, reason, message_text from reports order by created_at desc;`
+Gerekirse hesabı silmek: `delete from players where id = '…';`
+
 ## App Store Connect
 
 - **Gizlilik politikası adresi:** `https://<sunucu-adresi>/gizlilik`

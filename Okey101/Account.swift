@@ -26,6 +26,12 @@ final class Account {
     private(set) var token: String? = Keychain.read(Keychain.sessionKey)
 
     var isSignedIn: Bool { profile != nil && token != nil }
+    /// Arkadaşlar, istekler ve masaya çağrılar (profil ekranındayken düzenli tazelenir).
+    private(set) var friends: FriendsResponse?
+    /// Son yüklenen sıralama.
+    private(set) var leaderboard: Leaderboard?
+    /// Yazışmalar (Mesajlar sekmesi).
+    private(set) var conversations: [Conversation]?
     /// Hesap kimliği (App Store satın alımında `appAccountToken`).
     var accountID: UUID? { profile?.id.flatMap(UUID.init(uuidString:)) }
 
@@ -124,6 +130,9 @@ final class Account {
         Keychain.delete(Keychain.sessionKey)
         token = nil
         profile = nil
+        friends = nil
+        leaderboard = nil
+        conversations = nil
     }
 
     private func signIn(path: String, _ body: AuthRequest) async {
@@ -142,6 +151,81 @@ final class Account {
             try await self.call("PATCH", "me", body: ProfileUpdate(name: name, avatar: avatar, equip: equip), as: PlayerProfile.self)
         }
         .map { profile = $0 }
+    }
+
+    // MARK: - Arkadaşlar ve sıralama
+
+    /// Sessizce tazeler (hata göstermez): arka planda düzenli çağrılır.
+    func refreshFriends() async {
+        guard token != nil else { return }
+        if let fresh = try? await call("GET", "friends", as: FriendsResponse.self) { friends = fresh }
+    }
+
+    /// Arkadaş koduyla istek gönderir; başarılıysa true.
+    func addFriend(code: String) async -> Bool {
+        guard let fresh = await request({
+            try await self.call("POST", "friends/add", body: FriendAdd(code: code), as: FriendsResponse.self)
+        }) else { return false }
+        friends = fresh
+        return true
+    }
+
+    func acceptFriend(_ id: String) async {
+        await request { try await self.call("POST", "friends/accept", body: FriendAction(id: id), as: FriendsResponse.self) }
+            .map { friends = $0 }
+    }
+
+    /// İsteği reddeder, gönderilen isteği geri çeker ya da arkadaşlıktan çıkarır.
+    func removeFriend(_ id: String) async {
+        await request { try await self.call("POST", "friends/remove", body: FriendAction(id: id), as: FriendsResponse.self) }
+            .map { friends = $0 }
+    }
+
+    /// Arkadaşı özel masaya çağırır; başarılıysa true.
+    func inviteFriend(_ id: String, code: String) async -> Bool {
+        await request({
+            try await self.call("POST", "friends/invite", body: FriendInvite(id: id, code: code), as: Nothing.self)
+        }) != nil
+    }
+
+    // MARK: - Mesajlar
+
+    /// Yazışmaları sessizce tazeler.
+    func loadConversations() async {
+        guard token != nil else { return }
+        if let fresh = try? await call("GET", "conversations", as: [Conversation].self) { conversations = fresh }
+    }
+
+    /// Toplam okunmamış mesaj.
+    var unreadTotal: Int { friends?.unread.values.reduce(0, +) ?? 0 }
+
+    /// Yazışma geçmişi (`after`: bu andan sonrakiler). Sessizdir: düzenli çağrılır.
+    func messages(with friend: String, after: Double? = nil) async -> [ChatMessage]? {
+        let path = after.map { "messages/\(friend)?after=\($0)" } ?? "messages/\(friend)"
+        return try? await call("GET", path, as: [ChatMessage].self)
+    }
+
+    func send(_ text: String, to friend: String) async -> ChatMessage? {
+        await request { try await self.call("POST", "messages", body: SendMessage(to: friend, text: text), as: ChatMessage.self) }
+    }
+
+    /// Engeller: arkadaşlık biter, yazışma kapanır.
+    func block(_ id: String) async -> Bool {
+        guard await request({ try await self.call("POST", "friends/block", body: FriendAction(id: id), as: Nothing.self) }) != nil
+        else { return false }
+        await refreshFriends()
+        return true
+    }
+
+    func report(_ id: String, messageID: String?, reason: String) async -> Bool {
+        await request({
+            try await self.call("POST", "reports", body: Report(id: id, messageID: messageID, reason: reason), as: Nothing.self)
+        }) != nil
+    }
+
+    func loadLeaderboard() async {
+        await request { try await self.call("GET", "leaderboard", as: Leaderboard.self) }
+            .map { leaderboard = $0 }
     }
 
     // MARK: - Mağaza
@@ -209,7 +293,14 @@ final class Account {
 
     private func call<T: Decodable>(_ method: String, _ path: String, body: (any Encodable)? = nil,
                                     as type: T.Type) async throws -> T {
-        var request = URLRequest(url: Self.baseURL.appending(path: path))
+        // "yol?sorgu": sorgu kısmı yola eklenirse kaçışlanır, ayrı verilir.
+        let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+        var url = Self.baseURL.appending(path: parts[0])
+        if parts.count == 2, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            components.percentEncodedQuery = parts[1]
+            url = components.url ?? url
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 15
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -219,7 +310,7 @@ final class Account {
         }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401, path.hasPrefix("me") || path.hasPrefix("shop") { throw Unauthorized() }
+        if status == 401, ["me", "shop", "friends", "leaderboard", "messages", "reports", "conversations"].contains(where: path.hasPrefix) { throw Unauthorized() }
         guard (200..<300).contains(status) else {
             throw (try? JSONDecoder().decode(ServerError.self, from: data)) ?? ServerError(reason: "Sunucu hatası (\(status)).")
         }
