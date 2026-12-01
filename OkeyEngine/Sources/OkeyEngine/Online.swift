@@ -54,6 +54,31 @@ public enum ServerMessage: Codable, Sendable {
     case turnExtended(chips: Int)
 }
 
+/// Reyting seviyeleri (FACEIT tarzı, 1–10). `lowerBounds[n]`: n+1. seviyenin başladığı reyting.
+public enum Level {
+    public static let lowerBounds = [0, 500, 750, 900, 1050, 1150, 1300, 1500, 1750, 2000]
+    public static let max = 10
+
+    /// Reytingin seviyesi (1–10).
+    public static func of(_ rating: Int) -> Int {
+        (lowerBounds.lastIndex { rating >= $0 } ?? 0) + 1
+    }
+
+    /// Bir sonraki seviyeye kalan puan; son seviyede nil.
+    public static func pointsToNext(_ rating: Int) -> Int? {
+        let level = of(rating)
+        return level >= max ? nil : lowerBounds[level] - rating
+    }
+
+    /// Seviye içindeki ilerleme (0–1); son seviyede 1.
+    public static func progress(_ rating: Int) -> Double {
+        let level = of(rating)
+        guard level < max else { return 1 }
+        let low = lowerBounds[level - 1], high = lowerBounds[level]
+        return Double(rating - low) / Double(high - low)
+    }
+}
+
 /// Günlük ücretsiz şans çarkı: dilimler (çarkta görünen sırayla) ve ağırlıkları. Sonucu sunucu seçer.
 /// Ortalama kazanç çevirme başına yaklaşık 245 çip; en büyük ödül 1000 çip (%2).
 public enum LuckyWheel {
@@ -212,7 +237,7 @@ public enum Chips {
     public static let quickHands = 3
     /// Ortadaki bahsin (4 × bahis) sıraya göre dağılımı: 1. 250, 2. 150, 3. ve 4. 0.
     public static let payouts = [250, 150, 0, 0]
-    public static let startingRating = 1000
+    public static let startingRating = 800
 }
 
 /// Giriş isteği (HTTP `POST /auth/guest` ya da `/auth/apple`).

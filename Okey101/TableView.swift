@@ -724,7 +724,7 @@ private struct PlayerCard: View {
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
         VStack(spacing: 5) {
-            Avatar(name: model.names[player], active: isTurn, style: model.avatars[player])
+            Avatar(name: model.names[player], active: isTurn, style: model.avatars[player], rating: model.profiles[player]?.rating)
             Text(model.names[player])
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
@@ -758,7 +758,7 @@ private struct TopPlayerPill: View {
     var body: some View {
         let isTurn = model.game.current == player && !model.game.isOver
         HStack(spacing: 8) {
-            Avatar(name: model.names[player], size: 26, active: isTurn, style: model.avatars[player])
+            Avatar(name: model.names[player], size: 26, active: isTurn, style: model.avatars[player], rating: model.profiles[player]?.rating)
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
             if let rating = model.profiles[player]?.rating {
                 RatingTag(rating: rating)
@@ -813,7 +813,7 @@ private struct ScoreOverlay: View {
                         let leading = model.isGameOver && model.leaders.contains(player)
                         GridRow {
                             HStack(spacing: 6) {
-                                Avatar(name: model.names[player], size: 22, style: model.avatars[player])
+                                Avatar(name: model.names[player], size: 22, style: model.avatars[player], rating: model.profiles[player]?.rating)
                                 Text(model.names[player])
                             }
                             .gridColumnAlignment(.leading)
@@ -1065,7 +1065,7 @@ private struct OpponentProfile: View {
             Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: onClose)
             VStack(spacing: 14) {
                 HStack(spacing: 14) {
-                    Avatar(name: profile.name, size: 56, style: profile.avatar)
+                    Avatar(name: profile.name, size: 56, style: profile.avatar, rating: profile.rating)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(profile.name).font(Theme.display(22)).foregroundStyle(Theme.brassLight)
                         if !badges.isEmpty {
@@ -1300,7 +1300,7 @@ private struct ScoreBoard: View {
                                         .foregroundStyle(leading ? Theme.wood : Theme.muted)
                                         .frame(width: 20, height: 20)
                                         .background(Circle().fill(leading ? Theme.brass : .clear))
-                                    Avatar(name: model.names[player], size: 24, style: model.avatars[player])
+                                    Avatar(name: model.names[player], size: 24, style: model.avatars[player], rating: model.profiles[player]?.rating)
                                     Text(player == GameModel.human ? "\(model.names[player]) (sen)" : model.names[player])
                                         .lineLimit(1)
                                 }

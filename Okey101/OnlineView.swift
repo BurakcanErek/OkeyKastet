@@ -376,11 +376,12 @@ struct OnlineView: View {
         VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.snappy(duration: 0.25)) { editsProfile = true } } label: {
                 HStack(spacing: 12) {
-                    Avatar(name: profile.name, size: 52, style: profile.avatar)
+                    Avatar(name: profile.name, size: 52, style: profile.avatar, rating: profile.rating)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(profile.name)
                             .font(Theme.display(21)).foregroundStyle(Theme.brassLight)
                             .lineLimit(1)
+                        levelLine(profile.rating)
                         Label(profile.isGuest ? "Misafir · düzenle" : "Profili düzenle", systemImage: "pencil")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.muted)
@@ -429,6 +430,27 @@ struct OnlineView: View {
         .padding(14)
         .woodPanel(cornerRadius: 16)
         .disabled(account.isBusy)
+    }
+
+    /// "Seviye 6" ve bir sonraki seviyeye ilerleme çubuğu.
+    private func levelLine(_ rating: Int) -> some View {
+        let level = Level.of(rating)
+        let color = LevelStyle.color(level)
+        return HStack(spacing: 6) {
+            Text("Seviye \(level)")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .foregroundStyle(color)
+            Capsule().fill(.black.opacity(0.35))
+                .frame(width: 60, height: 5)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(color).frame(width: 60 * Level.progress(rating), height: 5)
+                }
+            if let left = Level.pointsToNext(rating) {
+                Text("+\(left)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(Theme.muted)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Level.pointsToNext(rating).map { "Seviye \(level), sonraki seviyeye \($0) puan" } ?? "Seviye \(level), en üst seviye")
     }
 
     private func statTile(_ title: String, _ value: Int) -> some View {
@@ -743,7 +765,7 @@ struct OnlineView: View {
                 // Sol: ad ve renk.
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        Avatar(name: nameDraft.isEmpty ? profile.name : nameDraft, size: 52, style: profile.avatar)
+                        Avatar(name: nameDraft.isEmpty ? profile.name : nameDraft, size: 52, style: profile.avatar, rating: profile.rating)
                         TextField("", text: $nameDraft, prompt: Text("Adın").foregroundStyle(Theme.muted.opacity(0.5)))
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.cream)

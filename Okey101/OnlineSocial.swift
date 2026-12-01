@@ -86,7 +86,7 @@ struct FriendsPage: View {
                     Text("Arkadaşlık istekleri").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
                     ForEach(incoming) { person in
                         HStack(spacing: 8) {
-                            Avatar(name: person.name, size: 26, style: person.avatar)
+                            Avatar(name: person.name, size: 26, style: person.avatar, rating: person.rating)
                             Text(person.name).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
                             Spacer()
                             iconButton("checkmark", brass: true) { Task { await account.acceptFriend(person.id) } }
@@ -143,7 +143,7 @@ struct FriendsPage: View {
 
     private func friendRow(_ person: FriendInfo) -> some View {
         HStack(spacing: 10) {
-            Avatar(name: person.name, size: 32, style: person.avatar)
+            Avatar(name: person.name, size: 32, style: person.avatar, rating: person.rating)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(person.online ? Color(hex: 0x5FD17A) : Theme.muted.opacity(0.5))
                         .frame(width: 10, height: 10)
@@ -198,7 +198,7 @@ struct FriendsPage: View {
     private func actionsPanel(_ person: FriendInfo) -> some View {
         panel {
             HStack(spacing: 10) {
-                Avatar(name: person.name, size: 40, style: person.avatar)
+                Avatar(name: person.name, size: 40, style: person.avatar, rating: person.rating)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(person.name).font(Theme.display(19)).foregroundStyle(Theme.brassLight)
                     Text("\(person.rating) reyting · \(person.wins) galibiyet")
@@ -248,7 +248,7 @@ struct FriendsPage: View {
     private func confirm(_ person: FriendInfo, title: String, detail: String, action: String,
                          perform: @escaping () -> Void) -> some View {
         panel {
-            Avatar(name: person.name, size: 48, style: person.avatar)
+            Avatar(name: person.name, size: 48, style: person.avatar, rating: person.rating)
             Text(title)
                 .font(Theme.display(18)).foregroundStyle(Theme.brassLight)
                 .multilineTextAlignment(.center)
@@ -281,7 +281,7 @@ struct FriendsPage: View {
 
     private func pendingRow(_ person: FriendInfo) -> some View {
         HStack(spacing: 10) {
-            Avatar(name: person.name, size: 32, style: person.avatar).opacity(0.6)
+            Avatar(name: person.name, size: 32, style: person.avatar, rating: person.rating).opacity(0.6)
             VStack(alignment: .leading, spacing: 1) {
                 Text(person.name).font(.system(size: 14, weight: .bold, design: .rounded))
                 Text("İstek gönderildi").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
@@ -373,7 +373,7 @@ struct RankingPage: View {
                 .foregroundStyle(medal != nil ? Theme.wood : Theme.muted)
                 .frame(width: 30, height: 26)
                 .background(Circle().fill(medal ?? .clear))
-            Avatar(name: row.name, size: 28, style: row.avatar)
+            Avatar(name: row.name, size: 28, style: row.avatar, rating: row.rating)
             Text(isMe ? "\(row.name) (sen)" : row.name)
                 .font(.system(size: 14, weight: .bold, design: .rounded))
                 .lineLimit(1)
@@ -439,7 +439,7 @@ struct InviteFriendsList: View {
                 Text("Çevrimiçi arkadaşların").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
                 ForEach(online.prefix(3)) { person in
                     HStack(spacing: 8) {
-                        Avatar(name: person.name, size: 24, style: person.avatar)
+                        Avatar(name: person.name, size: 24, style: person.avatar, rating: person.rating)
                         Text(person.name).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1)
                         Spacer()
                         Button(invited.contains(person.id) ? "Çağrıldı" : "Çağır") {
@@ -525,7 +525,7 @@ struct MessagesPage: View {
         let mine = conversation.last.from != friend.id
         let unread = conversation.unread > 0
         return HStack(spacing: 12) {
-            Avatar(name: friend.name, size: 38, style: friend.avatar)
+            Avatar(name: friend.name, size: 38, style: friend.avatar, rating: friend.rating)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(friend.online ? Color(hex: 0x5FD17A) : Theme.muted.opacity(0.5))
                         .frame(width: 10, height: 10)

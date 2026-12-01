@@ -64,7 +64,7 @@ struct ChatView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Avatar(name: friend.name, size: 30, style: friend.avatar)
+            Avatar(name: friend.name, size: 30, style: friend.avatar, rating: friend.rating)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(friend.online ? Color(hex: 0x5FD17A) : Theme.muted.opacity(0.5))
                         .frame(width: 9, height: 9)
@@ -212,7 +212,7 @@ struct ChatView: View {
                     Text("Şikayetler incelenir; gerekirse hesap kapatılır.")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                 case .block:
-                    Avatar(name: friend.name, size: 44, style: friend.avatar)
+                    Avatar(name: friend.name, size: 44, style: friend.avatar, rating: friend.rating)
                     Text("\(friend.name) engellensin mi?").font(Theme.display(18)).foregroundStyle(Theme.brassLight)
                     Text("Arkadaşlığınız biter; sana mesaj gönderemez ve seni yeniden ekleyemez.")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)

@@ -203,6 +203,8 @@ struct Avatar: View {
     var active = false
     /// Profilde seçilen renk (`Avatar.styles` sırası); nil ise krem zemin.
     var style: Int? = nil
+    /// Reyting verilirse çevresinde seviye rengi halka ve köşede seviye rozeti (çevrimiçi).
+    var rating: Int? = nil
 
     /// Seçilebilir avatar renkleri: kahvehane tonları.
     static let styles: [Color] = [
@@ -227,6 +229,51 @@ struct Avatar: View {
                         } animation: { expanded in expanded ? .easeOut(duration: 1.1) : .linear(duration: 0.01) }
                 }
             }
+            .overlay {
+                if let rating {
+                    let level = Level.of(rating)
+                    Circle()
+                        .strokeBorder(LevelStyle.color(level), lineWidth: max(1.5, size * 0.07))
+                        .padding(-max(2, size * 0.08))
+                        .overlay(alignment: .bottomTrailing) {
+                            if size >= 26 { LevelBadge(level: level, size: max(14, size * 0.4)).offset(x: size * 0.1, y: size * 0.1) }
+                        }
+                }
+            }
             .accessibilityHidden(true)
+    }
+}
+
+/// Seviye renkleri: 1 gri, 2–3 yeşil, 4–7 sarıdan turuncuya, 8–9 turuncu, 10 kırmızı.
+enum LevelStyle {
+    static func color(_ level: Int) -> Color {
+        switch level {
+        case 1: Color(hex: 0xB8BFCC)
+        case 2: Color(hex: 0x7ED69A)
+        case 3: Color(hex: 0x3FBF6A)
+        case 4: Color(hex: 0xF2D24B)
+        case 5: Color(hex: 0xF5C542)
+        case 6: Color(hex: 0xF2B13A)
+        case 7: Color(hex: 0xEF9A2E)
+        case 8: Color(hex: 0xFF7F32)
+        case 9: Color(hex: 0xFF5E2B)
+        default: Color(hex: 0xE8423B)
+        }
+    }
+}
+
+/// Avatarın köşesindeki seviye numarası.
+struct LevelBadge: View {
+    let level: Int
+    var size: CGFloat = 16
+
+    var body: some View {
+        Text("\(level)")
+            .font(.system(size: size * 0.6, weight: .black, design: .rounded))
+            .foregroundStyle(level == 1 ? Theme.wood : .white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(LevelStyle.color(level)))
+            .overlay(Circle().strokeBorder(Theme.wood, lineWidth: max(1, size * 0.1)))
+            .accessibilityLabel("Seviye \(level)")
     }
 }
