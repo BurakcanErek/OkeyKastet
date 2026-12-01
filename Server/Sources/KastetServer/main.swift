@@ -27,7 +27,7 @@ app.migrations.add(CreateMessaging())
 app.migrations.add(AddLastSpin())
 try await app.autoMigrate()
 app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
-try await AppleAccount.configure(app)
+await AppleAccount.configure(app)
 
 let ledger = Ledger(database: { app.db })
 let rooms = Rooms(ledger: ledger)

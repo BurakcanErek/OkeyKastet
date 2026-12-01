@@ -15,13 +15,39 @@ enum AppleAccount {
     private static let keyID = Environment.get("APPLE_KEY_ID")
     private static let privateKey = Environment.get("APPLE_PRIVATE_KEY")
 
-    static var isConfigured: Bool { teamID != nil && keyID != nil && privateKey != nil }
+    /// Anahtar açılışta okunabildi mi (yalnızca açılışta yazılır).
+    nonisolated(unsafe) private static var keyLoaded = false
 
-    /// Açılışta imza anahtarını yükler.
-    static func configure(_ app: Application) async throws {
+    static var isConfigured: Bool { teamID != nil && keyLoaded }
+
+    /// Açılışta imza anahtarını yükler. Anahtar okunamazsa sunucu yine açılır, günlüğe yazılır.
+    static func configure(_ app: Application) async {
         guard let keyID, let privateKey else { return }
-        let key = try ES256PrivateKey(pem: privateKey.replacingOccurrences(of: "\\n", with: "\n"))
-        await app.jwt.keys.add(ecdsa: key, kid: JWKIdentifier(string: keyID))
+        do {
+            let key = try ES256PrivateKey(pem: normalizedPEM(privateKey))
+            await app.jwt.keys.add(ecdsa: key, kid: JWKIdentifier(string: keyID))
+            keyLoaded = true
+            app.logger.notice("Apple anahtarı yüklendi.")
+        } catch {
+            app.logger.error("APPLE_PRIVATE_KEY okunamadı (\(error)); .p8 dosyasının tüm içeriğini yeniden yapıştır.")
+        }
+    }
+
+    /// Panellere yapıştırırken bozulan PEM'i düzeltir: `\n` yazısı, tek satıra inmiş ya da boşluklu
+    /// içerik, eksik başlık. Gövdeyi ayıklayıp 64'er karakterlik satırlarla yeniden kurar.
+    static func normalizedPEM(_ text: String) -> String {
+        var body = text.replacingOccurrences(of: "\\n", with: "\n")
+        for marker in ["-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"] {
+            body = body.replacingOccurrences(of: marker, with: "")
+        }
+        body = body.filter { !$0.isWhitespace && $0 != "\"" }
+        var lines: [String] = []
+        var rest = Substring(body)
+        while !rest.isEmpty {
+            lines.append(String(rest.prefix(64)))
+            rest = rest.dropFirst(64)
+        }
+        return (["-----BEGIN PRIVATE KEY-----"] + lines + ["-----END PRIVATE KEY-----"]).joined(separator: "\n")
     }
 
     private struct ClientSecret: JWTPayload {
