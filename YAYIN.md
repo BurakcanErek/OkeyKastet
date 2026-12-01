@@ -73,7 +73,7 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
 
 ## App Store Connect
 
-- **Gizlilik politikası adresi:** `https://<sunucu-adresi>/gizlilik`
+- **Gizlilik politikası adresi:** `https://okeykastet.up.railway.app/gizlilik`
 - **Hesap silme:** Çevrimiçi → profil kartı → Hesabımı sil (Kural 5.1.1(v)).
 - **İnceleme notu:** "Çevrimiçi bölümünde *Misafir olarak devam et* ile giriş yapmadan deneyebilirsiniz. Hızlı maç
   için 4 gerçek oyuncu gerekir; özel masa da 4 kişiyle başlar. Çevrimdışı mod botlara karşıdır."

@@ -2,20 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Sistem açılış ekranı keçe yeşili: açılış animasyonundan önce beyaz parlama olmasın. -->
-	<key>UILaunchScreen</key>
-	<dict>
-		<key>UIColorName</key>
-		<string>LaunchBackground</string>
-	</dict>
-	<!-- Geliştirmede bu Mac'teki sunucuya (ws://localhost) şifresiz bağlanabilmek için. Yayında wss:// kullanılır. -->
-	<!-- Telefon, aynı Wi-Fi'deki geliştirme sunucusuna (Mac) bağlanırken iOS bu izni sorar. -->
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Çevrimiçi masa için aynı ağdaki oyun sunucusuna bağlanılır.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Çevrimiçi masa için aynı ağdaki oyun sunucusuna bağlanılır.</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
 	</dict>
 </dict>
 </plist>
