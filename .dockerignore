@@ -1,0 +1,7 @@
+# Docker kalıbına yalnızca sunucu ve motor kaynakları girer.
+*
+!Server/Package.swift
+!Server/Package.resolved
+!Server/Sources
+!OkeyEngine/Package.swift
+!OkeyEngine/Sources

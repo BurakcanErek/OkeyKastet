@@ -42,21 +42,37 @@ final class OnlineSession {
     private static let reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(5),
                                                        .seconds(10), .seconds(10), .seconds(15), .seconds(15), .seconds(20)]
 
-    /// Sunucu adresi. Geliştirmede bu Mac'teki sunucu; ayarlardan (`sunucuAdresi`) değiştirilebilir.
+    /// Yayındaki sunucu (Railway). Alan adı alınınca burası değişir.
+    static let productionAddress = "wss://okeykastet.up.railway.app/ws"
+
+    /// Sunucu adresi. Yayın (TestFlight, App Store) sürümünde hep yayındaki sunucu. Geliştirmede bu Mac'teki
+    /// sunucu; ayarlardan (`sunucuAdresi`) başka bir adres, ör. yayındaki sunucu, yazılabilir.
     static var serverURL: URL {
+        #if DEBUG
         normalized(UserDefaults.standard.string(forKey: SettingsKey.serverAddress) ?? "")
             ?? URL(string: "ws://localhost:8080/ws")!
+        #else
+        URL(string: productionAddress)!
+        #endif
     }
 
-    /// "192.168.1.20", "192.168.1.20:8080" ya da tam "ws://…/ws" yazılabilir; eksikler tamamlanır.
+    /// "192.168.1.20", "192.168.1.20:8080", "okeykastet.up.railway.app" ya da tam "ws://…/ws" yazılabilir;
+    /// eksikler tamamlanır. Şema yazılmazsa yerel adresler `ws`, internetteki adresler `wss` olur.
     static func normalized(_ text: String) -> URL? {
         var address = text.trimmingCharacters(in: .whitespaces)
         guard !address.isEmpty else { return nil }
-        if !address.contains("://") { address = "ws://" + address }
-        guard var components = URLComponents(string: address), components.host?.isEmpty == false else { return nil }
+        let schemeGiven = address.contains("://")
+        if !schemeGiven { address = "ws://" + address }
+        guard var components = URLComponents(string: address), let host = components.host, !host.isEmpty else { return nil }
+        if !schemeGiven, !isLocal(host) { components.scheme = "wss" }
         if components.port == nil, components.scheme == "ws" { components.port = 8080 }
         if components.path.isEmpty || components.path == "/" { components.path = "/ws" }
         return components.url
+    }
+
+    /// Bu Mac ya da aynı ağdaki bir makine (IP adresi, localhost, .local).
+    private static func isLocal(_ host: String) -> Bool {
+        host == "localhost" || host.hasSuffix(".local") || host.allSatisfy { $0.isNumber || $0 == "." }
     }
 
     func create() { connect(then: .create) }

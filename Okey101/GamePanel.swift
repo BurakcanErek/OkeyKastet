@@ -159,7 +159,7 @@ private struct SettingsPane: View {
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.25)))
                             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                        Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.201")
+                        Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.201; canlı sunucu: okeykastet.up.railway.app")
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
                     }
                     #endif

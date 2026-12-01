@@ -13,6 +13,21 @@
 | `APP_APPLE_ID` | App Store Connect'teki sayısal uygulama kimliği (gerçek satışları doğrulamak için) | `6740000000` |
 | `APPLE_ROOT_CERTS` | Apple kök sertifikalarının klasörü (Docker imajında indirilir) | `AppleRootCerts` |
 
+### Railway kurulumu
+Depo kökündeki `Dockerfile` ve `railway.json` kullanılır (bağlam depo kökü; sunucu `OkeyEngine`'i de derler,
+Apple kök sertifikalarını kalıba indirir).
+1. New Project → **Deploy from GitHub repo** → `OkeyKastet`. Bölge: Avrupa (Settings → Region).
+2. Aynı projeye **+ Create → Database → PostgreSQL**.
+3. Sunucu servisinde **Variables**: `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` ve yukarıdaki diğerleri.
+   `PORT` yazılmaz, Railway verir. `ALLOW_XCODE_PURCHASES` **asla** yazılmaz.
+4. **Settings → Networking → Generate Domain** → adı `okeykastet` yap. Uygulamadaki adres
+   `OnlineSession.productionAddress` (`wss://okeykastet.up.railway.app/ws`); başka ad alınırsa orayı da değiştir.
+5. Deneme: `https://okeykastet.up.railway.app/health` → `ok`, `/gizlilik` açılmalı.
+6. Hesap ayarlarında **Usage limit** koy (ör. 10 $). 5 $'lık Hobby kullanım hakkı hesaptaki tüm projelerle ortak.
+
+Yedek: Postgres günlük `pg_dump` ile Railway dışına alınmalı. Sunucu taşınabilir (Docker + `DATABASE_URL`);
+Railway yetmezse ilk seçenek Hetzner VPS. App Store'a göndermeden önce alan adı alınıp uygulama ona bağlanmalı.
+
 ### Apple anahtarı (.p8) nasıl alınır
 1. developer.apple.com → Certificates, Identifiers & Profiles → **Keys** → **+**
 2. Ad ver, **Sign in with Apple**'ı işaretle → Configure → Primary App ID: `com.burakcanerek.okey101`
