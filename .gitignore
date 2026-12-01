@@ -8,3 +8,4 @@ build/
 *.ipa
 *.dSYM
 *.dSYM.zip
+.railway/node_modules/

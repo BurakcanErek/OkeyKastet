@@ -14,11 +14,14 @@
 | `APPLE_ROOT_CERTS` | Apple kök sertifikalarının klasörü (Docker imajında indirilir) | `AppleRootCerts` |
 
 ### Railway kurulumu
-Depo kökündeki `Dockerfile` ve `railway.json` kullanılır (bağlam depo kökü; sunucu `OkeyEngine`'i de derler,
+Depo kökündeki `Dockerfile` ve `.railway/railway.ts` kullanılır (Railway ayarları kodda; değiştirince
+`railway config plan` → `railway config apply`; SDK: `npm i --prefix .railway`) (bağlam depo kökü; sunucu `OkeyEngine`'i de derler,
 Apple kök sertifikalarını kalıba indirir).
-1. New Project → **Deploy from GitHub repo** → `OkeyKastet`. Bölge: Avrupa (Settings → Region).
+1. New Project → **Deploy from GitHub repo** → `OkeyKastet`. Bölge: Avrupa (`europe-west4`); Hobby tek bölgeye izin verir,
+   ABD bölgesi (`iad`) kapalı olmalı, yoksa dağıtım reddedilir.
 2. Aynı projeye **+ Create → Database → PostgreSQL**.
-3. Sunucu servisinde **Variables**: `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` ve yukarıdaki diğerleri.
+3. Sunucu servisinde **Variables**: `DATABASE_URL` = `${{Postgres.DATABASE_URL}}?sslmode=disable` (iç ağ; Railway
+   Postgres'in sertifikası kendinden imzalı, şifreleme açık kalırsa bağlanamaz) ve yukarıdaki diğerleri.
    `PORT` yazılmaz, Railway verir. `ALLOW_XCODE_PURCHASES` **asla** yazılmaz.
 4. **Settings → Networking → Generate Domain** → adı `okeykastet` yap. Uygulamadaki adres
    `OnlineSession.productionAddress` (`wss://okeykastet.up.railway.app/ws`); başka ad alınırsa orayı da değiştir.
