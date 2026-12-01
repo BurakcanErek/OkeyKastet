@@ -200,7 +200,7 @@ extension Player {
 /// - `GET /me`, `PATCH /me`, `POST /me/daily` → `PlayerProfile` (Authorization: Bearer <token>)
 struct AccountRoutes: RouteCollection {
     /// Apple kimlik jetonunun hedef kitlesi: uygulamanın paket kimliği.
-    static let bundleID = Environment.get("APPLE_BUNDLE_ID") ?? "com.burakcanerek.okey101"
+    static let bundleID = Environment.get("APPLE_BUNDLE_ID") ?? "com.burakcanerek.okeykastet"
 
     func boot(routes: RoutesBuilder) throws {
         let auth = routes.grouped("auth")

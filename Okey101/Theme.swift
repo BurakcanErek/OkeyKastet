@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Oyunun görünümü: gece mavisi keçe, siyaha yakın paneller, turuncu vurgular, beyaz taşlar (diğer paletler de seçilebilir).
 enum Theme {
-    /// Renk paleti (varsayılan gece mavisi). Denemek için: `defaults write com.burakcanerek.okey101 palette <ad>`.
+    /// Renk paleti (varsayılan gece mavisi). Denemek için: `defaults write com.burakcanerek.okeykastet palette <ad>`.
     enum Palette: String, CaseIterable {
         /// Kahverengi ahşap, keçe, pirinç.
         case classic

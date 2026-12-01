@@ -33,7 +33,7 @@ Railway yetmezse ilk seçenek Hetzner VPS. App Store'a göndermeden önce alan a
 
 ### Apple anahtarı (.p8) nasıl alınır
 1. developer.apple.com → Certificates, Identifiers & Profiles → **Keys** → **+**
-2. Ad ver, **Sign in with Apple**'ı işaretle → Configure → Primary App ID: `com.burakcanerek.okey101`
+2. Ad ver, **Sign in with Apple**'ı işaretle → Configure → Primary App ID: `com.burakcanerek.okeykastet`
 3. Kaydet ve **.p8 dosyasını indir** (yalnızca bir kez indirilebilir). Key ID sayfada yazar.
 
 Apple, "Apple ile giriş" kullanan uygulamada hesap silinince bu bağın kaldırılmasını ister.
@@ -45,10 +45,10 @@ Uygulama dört tüketilebilir ürün satar (kimlikler `OkeyEngine` → `ChipStor
 
 | Ürün kimliği | Çip |
 |---|---|
-| `com.burakcanerek.okey101.chips.5000` | 5.000 |
-| `com.burakcanerek.okey101.chips.15000` | 15.000 |
-| `com.burakcanerek.okey101.chips.50000` | 50.000 |
-| `com.burakcanerek.okey101.chips.150000` | 150.000 |
+| `com.burakcanerek.okeykastet.chips.5000` | 5.000 |
+| `com.burakcanerek.okeykastet.chips.15000` | 15.000 |
+| `com.burakcanerek.okeykastet.chips.50000` | 50.000 |
+| `com.burakcanerek.okeykastet.chips.150000` | 150.000 |
 
 1. App Store Connect → **Anlaşmalar, Vergi ve Bankacılık**: *Ücretli Uygulamalar* anlaşmasını imzala, banka ve vergi bilgilerini gir (yoksa ürünler görünmez).
 2. Uygulama → **Uygulama İçi Satın Almalar** → her ürünü *Tüketilebilir* olarak aynı kimlikle ekle, fiyat seç, Türkçe ad/açıklama ve inceleme ekran görüntüsü ekle.
