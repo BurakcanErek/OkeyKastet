@@ -86,6 +86,7 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
   - **İletişim bilgileri → Ad** (oyuncu adı; Apple'dan gelen ad ilk girişte öneri olarak kullanılır)
   - **Tanımlayıcılar → Kullanıcı kimliği** (hesap kimliği, Apple kullanıcı numarası)
   - **Kullanıcı içeriği → Oyun içeriği** (çip, reyting, oyun sayıları, ıstakalar)
+  - **Kullanıcı içeriği → Diğer kullanıcı içeriği** (arkadaş sohbeti mesajları, şikayet edilen mesajlar)
   - **Satın almalar → Satın alma geçmişi** (çip paketleri; işlem numarası tekrar sayılmasın diye saklanır)
 - Toplanmayanlar: e-posta, konum, kişiler, reklam verisi, tanılama, analiz.
 - **Yaş derecelendirmesi:** çipler gerçek parayla alınabildiği ve masada bahis olarak oynandığı için ankette
