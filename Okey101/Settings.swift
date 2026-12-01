@@ -7,7 +7,6 @@ enum SettingsKey {
     static let botSpeed = "botHizi"
     static let botLevel = "botZorlugu"
     static let savedGame = "kayitliOyun"
-    static let serverAddress = "sunucuAdresi"
     static let autoArrange = "otomatikDiz"
     static let sound = "ses"
     static let haptics = "titresim"

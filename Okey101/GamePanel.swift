@@ -136,7 +136,6 @@ private struct SettingsPane: View {
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
     @AppStorage(SettingsKey.sound) private var sound = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
-    @AppStorage(SettingsKey.serverAddress) private var serverAddress = ""
 
     var body: some View {
         ScrollView {
@@ -148,21 +147,6 @@ private struct SettingsPane: View {
                     sectionTitle("Ses ve titreşim").padding(.top, 8)
                     toggle("Oyun sesleri", isOn: $sound)
                     toggle("Titreşim", isOn: $haptics)
-                    #if DEBUG
-                    if !online {
-                        sectionTitle("Geliştirme sunucusu").padding(.top, 8)
-                        TextField("", text: $serverAddress, prompt: Text("Boşsa bu cihaz (localhost)").foregroundStyle(Theme.muted.opacity(0.6)))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.25)))
-                            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.woodEdge, lineWidth: 1))
-                        Text("Telefondan denerken Mac'in adresini yaz, örn. 192.168.1.201; canlı sunucu: okeykastet.up.railway.app")
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.muted)
-                    }
-                    #endif
                     Text(online ? "Adını ve avatarını çevrimiçi profilinden değiştirebilirsin."
                                 : "Değişiklikler hemen geçerli olur; otomatik dizme bir sonraki elde uygulanır.")
                         .font(.system(size: 10, weight: .medium))
