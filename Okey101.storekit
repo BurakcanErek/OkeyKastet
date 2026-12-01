@@ -13,7 +13,7 @@
           "locale": "tr"
         }
       ],
-      "productID": "com.burakcanerek.okeykastet.chips.5000",
+      "productID": "com.burakcanerek.okeykastet.pack.5000",
       "referenceName": "5.000 Çip",
       "type": "Consumable"
     },
@@ -28,7 +28,7 @@
           "locale": "tr"
         }
       ],
-      "productID": "com.burakcanerek.okeykastet.chips.15000",
+      "productID": "com.burakcanerek.okeykastet.pack.15000",
       "referenceName": "15.000 Çip",
       "type": "Consumable"
     },
@@ -43,7 +43,7 @@
           "locale": "tr"
         }
       ],
-      "productID": "com.burakcanerek.okeykastet.chips.50000",
+      "productID": "com.burakcanerek.okeykastet.pack.50000",
       "referenceName": "50.000 Çip",
       "type": "Consumable"
     },
@@ -58,7 +58,7 @@
           "locale": "tr"
         }
       ],
-      "productID": "com.burakcanerek.okeykastet.chips.150000",
+      "productID": "com.burakcanerek.okeykastet.pack.150000",
       "referenceName": "150.000 Çip",
       "type": "Consumable"
     }

@@ -43,12 +43,14 @@ Değişkenler yoksa hesap yine silinir, ama sunucu günlüğüne uyarı düşer.
 
 Uygulama dört tüketilebilir ürün satar (kimlikler `OkeyEngine` → `ChipStore.packs`):
 
+> Silinen ürünün kimliği Apple'da bir daha kullanılamaz. İlk denemedeki `…okeykastet.chips.*` kimlikleri silindi; bu yüzden `…okeykastet.pack.*`.
+
 | Ürün kimliği | Çip |
 |---|---|
-| `com.burakcanerek.okeykastet.chips.5000` | 5.000 |
-| `com.burakcanerek.okeykastet.chips.15000` | 15.000 |
-| `com.burakcanerek.okeykastet.chips.50000` | 50.000 |
-| `com.burakcanerek.okeykastet.chips.150000` | 150.000 |
+| `com.burakcanerek.okeykastet.pack.5000` | 5.000 |
+| `com.burakcanerek.okeykastet.pack.15000` | 15.000 |
+| `com.burakcanerek.okeykastet.pack.50000` | 50.000 |
+| `com.burakcanerek.okeykastet.pack.150000` | 150.000 |
 
 1. App Store Connect → **Anlaşmalar, Vergi ve Bankacılık**: *Ücretli Uygulamalar* anlaşmasını imzala, banka ve vergi bilgilerini gir (yoksa ürünler görünmez).
 2. Uygulama → **Uygulama İçi Satın Almalar** → her ürünü *Tüketilebilir* olarak aynı kimlikle ekle, fiyat seç, Türkçe ad/açıklama ve inceleme ekran görüntüsü ekle.

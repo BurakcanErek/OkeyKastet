@@ -300,10 +300,10 @@ public struct ChipPack: Sendable, Identifiable, Equatable {
 
 public enum ChipStore {
     public static let packs: [ChipPack] = [
-        ChipPack(productID: "com.burakcanerek.okeykastet.chips.5000", chips: 5_000, tag: nil),
-        ChipPack(productID: "com.burakcanerek.okeykastet.chips.15000", chips: 15_000, tag: "En sevilen"),
-        ChipPack(productID: "com.burakcanerek.okeykastet.chips.50000", chips: 50_000, tag: nil),
-        ChipPack(productID: "com.burakcanerek.okeykastet.chips.150000", chips: 150_000, tag: "En avantajlı"),
+        ChipPack(productID: "com.burakcanerek.okeykastet.pack.5000", chips: 5_000, tag: nil),
+        ChipPack(productID: "com.burakcanerek.okeykastet.pack.15000", chips: 15_000, tag: "En sevilen"),
+        ChipPack(productID: "com.burakcanerek.okeykastet.pack.50000", chips: 50_000, tag: nil),
+        ChipPack(productID: "com.burakcanerek.okeykastet.pack.150000", chips: 150_000, tag: "En avantajlı"),
     ]
 
     public static func pack(_ productID: String) -> ChipPack? {
