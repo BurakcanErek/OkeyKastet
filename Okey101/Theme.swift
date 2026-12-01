@@ -125,6 +125,8 @@ extension Color {
 
 /// Ahşap çerçeve içinde keçe masa; tüm ekranların zemini.
 struct FeltTable<Content: View>: View {
+    /// Oyun masasında true: mağazadan seçilen keçe kullanılır. Menü ve diğer ekranlar temanın kendi zeminini kullanır.
+    var usesTableSkin = false
     @ViewBuilder var content: Content
     /// Mağazadan seçilen masa keçesi.
     @AppStorage(TableSkin.storageKey) private var style = 0
@@ -133,7 +135,7 @@ struct FeltTable<Content: View>: View {
         ZStack {
             // Keçe ekranın kenarlarına kadar uzanır; çerçeve çizgisi yok, kenarlar yalnızca yumuşakça kararır.
             Rectangle()
-                .fill(TableSkin.skin(style).felt)
+                .fill(TableSkin.skin(usesTableSkin ? style : 0).felt)
                 .overlay(
                     Rectangle()
                         .stroke(.black.opacity(0.35), lineWidth: 40)

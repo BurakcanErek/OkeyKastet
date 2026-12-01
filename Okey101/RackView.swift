@@ -63,6 +63,7 @@ private struct SlotHighlight: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 5)
-            .fill(drag.hovered == .slot(index) ? Theme.brass.opacity(0.45) : .black.opacity(0.08))
+            // Boş yuva görünmez; yalnızca sürüklenen taş üstündeyken yanar.
+            .fill(drag.hovered == .slot(index) ? Theme.brass.opacity(0.45) : .clear)
     }
 }

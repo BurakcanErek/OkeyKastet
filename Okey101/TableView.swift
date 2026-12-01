@@ -42,7 +42,7 @@ struct TableView: View {
     var body: some View {
         GeometryReader { geo in
             let rackScale = min(1, (geo.size.width - 250) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
-            FeltTable {
+            FeltTable(usesTableSkin: true) {
                 VStack(spacing: 6) {
                     header
                     HStack(alignment: .top, spacing: 8) {
@@ -728,6 +728,9 @@ private struct PlayerCard: View {
             Text(model.names[player])
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
+            if let rating = model.profiles[player]?.rating {
+                RatingTag(rating: rating)
+            }
         }
         .padding(.vertical, 8)
         .frame(width: 74)
@@ -757,6 +760,9 @@ private struct TopPlayerPill: View {
         HStack(spacing: 8) {
             Avatar(name: model.names[player], size: 26, active: isTurn, style: model.avatars[player])
             Text(model.names[player]).font(.system(size: 12, weight: .bold))
+            if let rating = model.profiles[player]?.rating {
+                RatingTag(rating: rating)
+            }
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
         .overlay(alignment: .bottom) {
@@ -1326,5 +1332,20 @@ private struct ScoreBoard: View {
     /// Eksi puan iyi (yeşil), yüksek puan kötü (kırmızımsı).
     private func score(_ value: Int) -> Color {
         value < 0 ? Color(hex: 0x7FD39A) : value >= 100 ? Color(hex: 0xF08A7E) : Theme.cream
+    }
+}
+
+/// Oyuncu kartlarında küçük reyting etiketi (çevrimiçinde).
+private struct RatingTag: View {
+    let rating: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 8, weight: .heavy))
+            Text("\(rating)").monospacedDigit()
+        }
+        .font(.system(size: 10, weight: .heavy, design: .rounded))
+        .foregroundStyle(Theme.brass)
+        .accessibilityLabel("Reyting \(rating)")
     }
 }
