@@ -320,7 +320,7 @@ actor Room {
 
     // MARK: - Tepkiler
 
-    /// Tepkiyi masadaki herkese iletir; tepki hamle sayılmaz (uzakta olanı geri getirmez).
+    /// Tepkiyi masadaki herkese iletir; tepki hamle sayılmaz.
     private func react(_ index: Int, from seat: Int) {
         guard Reactions.all.indices.contains(index), var sender = seats[seat] else { return }
         let now = ContinuousClock.now
