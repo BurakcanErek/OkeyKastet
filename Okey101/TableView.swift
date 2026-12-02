@@ -34,6 +34,8 @@ struct TableView: View {
     @State private var showsScores = false
     /// Çevrimiçi hesap (masada rakibi arkadaş eklemek ya da engellemek için); botlara karşı yok.
     @Environment(Account.self) private var account: Account?
+    /// Sıra bendeyken son 10 saniyeye girildi (ıstaka parıltısı kırmızıya döner).
+    @State private var turnUrgent = false
     /// Sıra bana her geçişte artar (titreşim için).
     @State private var turnSerial = 0
     /// Profili açılan rakibin koltuğu.
@@ -55,7 +57,16 @@ struct TableView: View {
                     HStack(alignment: .center, spacing: 8) {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
-                            .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
+                            .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver, urgent: turnUrgent) }
+                            // Sıra bendeyken kalan süre: ıstakanın üst kenarındaki ahşap payda, ıstaka boyunca.
+                            .overlay(alignment: .top) {
+                                if model.isMyTurn, let deadline = model.turnDeadline, !model.game.isOver {
+                                    TurnBar(deadline: deadline, limit: model.turnLimit, height: 4)
+                                        .padding(.horizontal, 14)
+                                        .padding(.top, 2)
+                                        .transition(.opacity)
+                                }
+                            }
                             // Kimin oynadığı, kalan süre ve ek süre: ıstakanın hemen üstünde, ıstakaya binmez.
                             .overlay(alignment: .top) {
                                 statusRow.alignmentGuide(.top) { $0[.bottom] + 3 }
@@ -133,6 +144,20 @@ struct TableView: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: turnSerial)
+            // Son 10 ve 5 saniyede titreşim; 10 saniyeden sonra ıstaka kırmızı parlar. Ek süre alınınca baştan.
+            .task(id: model.isMyTurn && !model.game.isOver ? model.turnDeadline : nil) {
+                turnUrgent = false
+                guard model.isMyTurn, !model.game.isOver, let deadline = model.turnDeadline else { return }
+                for (index, mark) in [10.0, 5.0].enumerated() {
+                    let wait = deadline.timeIntervalSinceNow - mark
+                    if wait > 0 {
+                        try? await Task.sleep(for: .seconds(wait))
+                        if Task.isCancelled { return }
+                        if index == 0 { Haptics.thud() } else { Haptics.warning() }
+                    }
+                    if index == 0 { withAnimation(.easeInOut(duration: 0.3)) { turnUrgent = true } }
+                }
+            }
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
             }
@@ -397,7 +422,7 @@ struct TableView: View {
         .font(.system(size: 11, weight: .bold))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 7)
+        .padding(.horizontal, 14).padding(.vertical, 5)
         .contentTransition(.opacity)
         // Sıra bendeyken kutu pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
@@ -407,13 +432,6 @@ struct TableView: View {
             }
         }
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
-        // Kalan süre: sekmenin alt kenarında kısalan renkli çizgi.
-        .overlay(alignment: .bottom) {
-            if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
-                TurnBar(deadline: deadline, limit: model.turnLimit, height: 3)
-                    .padding(.horizontal, 8).padding(.bottom, 2)
-            }
-        }
         .animation(.easeInOut(duration: 0.25), value: myTurnPill)
         .padding(.horizontal, 8)
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
@@ -1215,16 +1233,19 @@ private struct OpponentProfile: View {
 /// Sıra bendeyken ıstakanın çevresinde yavaşça nabız gibi atan pirinç çerçeve.
 private struct TurnGlow: View {
     let active: Bool
+    /// Son saniyeler: kırmızı ve daha hızlı atar.
+    var urgent = false
 
     var body: some View {
         if active {
+            let color = urgent ? TurnColor.alarm : Theme.brassLight
             PhaseAnimator([0.35, 1.0]) { phase in
                 RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Theme.brassLight, lineWidth: 2.5)
-                    .shadow(color: Theme.brass.opacity(0.8 * phase), radius: 10)
+                    .strokeBorder(color, lineWidth: urgent ? 3 : 2.5)
+                    .shadow(color: (urgent ? color : Theme.brass).opacity(0.8 * phase), radius: urgent ? 12 : 10)
                     .opacity(phase)
                     .padding(-3)
-            } animation: { _ in .easeInOut(duration: 0.9) }
+            } animation: { _ in .easeInOut(duration: urgent ? 0.45 : 0.9) }
             .allowsHitTesting(false)
             .transition(.opacity)
         }
