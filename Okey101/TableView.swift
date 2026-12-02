@@ -52,6 +52,10 @@ struct TableView: View {
                         PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
+                    // Kimin oynadığı, kalan saniye ve ek süre: ıstakanın ortasında, süre çubuğunun üstünde.
+                    statusRow
+                        .padding(.leading, 74 + 8).padding(.trailing, 100 + 8)
+                        .padding(.bottom, 6)
                     HStack(alignment: .center, spacing: 8) {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
@@ -296,7 +300,6 @@ struct TableView: View {
                 }
                 .padding(10)
                 .padding(.top, 12) // sağ üstteki "Seri alanı" yazısına yer
-                .padding(.bottom, 30)
             }
             .animation(.snappy, value: tileSize)
         }
@@ -311,15 +314,15 @@ struct TableView: View {
                 .foregroundStyle(Theme.muted)
                 .padding(6)
         }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 0) {
-                statusPill
-                if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
-            }
-            .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
-            .padding(.bottom, 6)
-        }
+    }
 
+    private var statusRow: some View {
+        HStack(spacing: 0) {
+            statusPill
+            if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
+        }
+        .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
+        .frame(maxWidth: .infinity)
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -329,7 +332,7 @@ struct TableView: View {
     /// Masadaki perlerin alana sığdığı en büyük taş ölçeği (FlowLayout'un dizişini tahmin eder).
     private func meldTileSize(in area: CGSize, showsPairs: Bool) -> CGFloat {
         let width = area.width - 20
-        var height = area.height - 20 - 12 - 30
+        var height = area.height - 20 - 12
         if showsPairs {
             // Çift alanı: başlık + çift sıraları (çift 2 × 0.6 ölçekli taş).
             let pairCount = model.game.pairs.count + model.draftPairs.count + 1
