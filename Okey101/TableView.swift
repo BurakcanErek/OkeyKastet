@@ -402,10 +402,12 @@ struct TableView: View {
                     .foregroundStyle(myTurnPill ? Theme.wood : Theme.brass)
             }
         }
+        // Hepsi aynı punto, küçülmez; uzun bildirimler iki satıra iner.
         .font(.system(size: 12, weight: .bold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
-        .padding(.horizontal, 14).padding(.vertical, 5)
+        .lineLimit(2)
+        .multilineTextAlignment(.center)
+        .frame(minWidth: 280)
+        .padding(.horizontal, 18).padding(.vertical, 5)
         .contentTransition(.opacity)
         // Sıra bendeyken hap pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
