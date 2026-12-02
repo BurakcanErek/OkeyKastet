@@ -3,6 +3,7 @@ import Foundation
 /// Ayar anahtarları (UserDefaults / @AppStorage).
 enum SettingsKey {
     static let playerName = "oyuncuAdi"
+    static let serverAddress = "sunucuAdresi"
     static let handCount = "elSayisi"
     static let botSpeed = "botHizi"
     static let botLevel = "botZorlugu"

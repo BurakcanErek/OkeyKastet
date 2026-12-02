@@ -42,8 +42,40 @@ final class OnlineSession {
     private static let reconnectDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(5),
                                                        .seconds(10), .seconds(10), .seconds(15), .seconds(15), .seconds(20)]
 
-    /// Oyun sunucusu (Railway). Alan adı alınınca yalnızca burası değişir.
-    static let serverURL = URL(string: "wss://okeykastet.up.railway.app/ws")!
+    /// Yayındaki sunucu (Railway). Alan adı alınınca yalnızca burası değişir.
+    static let productionAddress = "wss://okeykastet.up.railway.app/ws"
+
+    /// Sunucu adresi. TestFlight ve App Store sürümünde hep yayındaki sunucu. Xcode'dan çalıştırılan
+    /// geliştirme sürümünde Ayarlar → Geliştirme sunucusu'na yazılan adres (boşsa yine yayındaki sunucu).
+    static var serverURL: URL {
+        #if DEBUG
+        if let custom = normalized(UserDefaults.standard.string(forKey: SettingsKey.serverAddress) ?? "") {
+            return custom
+        }
+        #endif
+        return URL(string: productionAddress)!
+    }
+
+    #if DEBUG
+    /// "localhost", "192.168.1.20", "192.168.1.20:8080" ya da tam "ws://…/ws" yazılabilir; eksikler tamamlanır.
+    /// Şema yazılmazsa yerel adresler `ws` (port 8080), internetteki adresler `wss` olur.
+    static func normalized(_ text: String) -> URL? {
+        var address = text.trimmingCharacters(in: .whitespaces)
+        guard !address.isEmpty else { return nil }
+        let schemeGiven = address.contains("://")
+        if !schemeGiven { address = "ws://" + address }
+        guard var components = URLComponents(string: address), let host = components.host, !host.isEmpty else { return nil }
+        if !schemeGiven, !isLocal(host) { components.scheme = "wss" }
+        if components.port == nil, components.scheme == "ws" { components.port = 8080 }
+        if components.path.isEmpty || components.path == "/" { components.path = "/ws" }
+        return components.url
+    }
+
+    /// Bu Mac ya da aynı ağdaki bir makine (IP adresi, localhost, .local).
+    private static func isLocal(_ host: String) -> Bool {
+        host == "localhost" || host.hasSuffix(".local") || host.allSatisfy { $0.isNumber || $0 == "." }
+    }
+    #endif
 
     func create() { connect(then: .create) }
     func join(code: String) { connect(then: .join(code: code)) }
