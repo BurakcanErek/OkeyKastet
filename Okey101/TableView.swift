@@ -42,6 +42,8 @@ struct TableView: View {
     var body: some View {
         GeometryReader { geo in
             let rackScale = min(1, (geo.size.width - 250) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
+            // Istakanın gerçek genişliği (yuva 34 × ölçek, aralık 3, yan boşluk 10 + 10).
+            let rackWidth = CGFloat(GameModel.slotsPerRow) * 34 * rackScale + CGFloat(GameModel.slotsPerRow - 1) * 3 + 20
             FeltTable(usesTableSkin: true) {
                 VStack(spacing: 6) {
                     header
@@ -80,6 +82,8 @@ struct TableView: View {
                             }
                             .reportFrame { drag.rackFrame = $0 }
                         }
+                        // Durum satırı ıstakadan (ve süre çubuğundan) geniş olmasın.
+                        .frame(width: rackWidth)
                         rightActions
                     }
                 }
@@ -317,8 +321,9 @@ struct TableView: View {
         }
     }
 
+    /// Durum kutusu ve +30 sn: süre çubuğuyla aynı genişlikte (ıstakanın iki yanından 12 nk içeride).
     private var statusRow: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
             statusPill
             if model.canExtendTurn {
                 extendButton
@@ -328,6 +333,7 @@ struct TableView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
+        .padding(.horizontal, 12)
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -424,7 +430,6 @@ struct TableView: View {
         }
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         .animation(.easeInOut(duration: 0.25), value: myTurnPill)
-        .padding(.horizontal, 8)
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
     }
 
