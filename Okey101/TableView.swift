@@ -402,9 +402,9 @@ struct TableView: View {
                     .foregroundStyle(myTurnPill ? Theme.wood : Theme.brass)
             }
         }
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(size: 12, weight: .bold))
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.85)
         .padding(.horizontal, 14).padding(.vertical, 5)
         .contentTransition(.opacity)
         // Sıra bendeyken hap pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
@@ -449,9 +449,9 @@ struct TableView: View {
         if model.draftChanged {
             return model.draftIsValid ? "Hazırsan \"Tamam\"a bas" : "Kırmızı perleri düzelt ya da \"Geri al\""
         }
-        if model.canDraw { return "Sıra sende — per aç, masaya işle ya da ortadan çek" }
+        if model.canDraw { return "Sıra sende — per aç, işle ya da çek" }
         if model.canPass { return "Açacak taşın yok — pas geç" }
-        return "Açabileceğin taş var — taşları masaya sürükle"
+        return "Açabileceğin taş var — masaya sürükle"
     }
 
     // MARK: - Istakanın iki yanı
