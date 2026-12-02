@@ -52,8 +52,12 @@ struct TableView: View {
                         PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
-                    HStack(alignment: .center, spacing: 8) {
+                    // Alta hizalı: yan sütunlar ıstakadan uzun, artan yer ıstakanın üstünde toplanır;
+                    // durum hapı oraya, masanın hemen dışına oturur.
+                    HStack(alignment: .bottom, spacing: 8) {
                         leftActions
+                        VStack(spacing: 12) { // arada süre çubuğuna yer
+                        statusRow
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
                             // Sıra bendeyken kalan süre ıstakanın hemen üstünde çubuk olarak.
@@ -69,12 +73,13 @@ struct TableView: View {
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -24)
+                                        .offset(y: -46) // durum hapının üstünde
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
                             }
                             .reportFrame { drag.rackFrame = $0 }
+                        }
                         rightActions
                     }
                 }
@@ -296,7 +301,6 @@ struct TableView: View {
                 }
                 .padding(10)
                 .padding(.top, 12) // sağ üstteki "Seri alanı" yazısına yer
-                .padding(.bottom, 30)
             }
             .animation(.snappy, value: tileSize)
         }
@@ -311,15 +315,14 @@ struct TableView: View {
                 .foregroundStyle(Theme.muted)
                 .padding(6)
         }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 0) {
-                statusPill
-                if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
-            }
-            .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
-            .padding(.bottom, 6)
-        }
+    }
 
+    private var statusRow: some View {
+        HStack(spacing: 0) {
+            statusPill
+            if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
+        }
+        .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -329,7 +332,7 @@ struct TableView: View {
     /// Masadaki perlerin alana sığdığı en büyük taş ölçeği (FlowLayout'un dizişini tahmin eder).
     private func meldTileSize(in area: CGSize, showsPairs: Bool) -> CGFloat {
         let width = area.width - 20
-        var height = area.height - 20 - 12 - 30
+        var height = area.height - 20 - 12
         if showsPairs {
             // Çift alanı: başlık + çift sıraları (çift 2 × 0.6 ölçekli taş).
             let pairCount = model.game.pairs.count + model.draftPairs.count + 1
