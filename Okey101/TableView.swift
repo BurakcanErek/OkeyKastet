@@ -34,8 +34,6 @@ struct TableView: View {
     @State private var showsScores = false
     /// Çevrimiçi hesap (masada rakibi arkadaş eklemek ya da engellemek için); botlara karşı yok.
     @Environment(Account.self) private var account: Account?
-    /// Sıra bendeyken son 10 saniyeye girildi (ıstaka parıltısı kırmızıya döner).
-    @State private var turnUrgent = false
     /// Sıra bana her geçişte artar (titreşim için).
     @State private var turnSerial = 0
     /// Profili açılan rakibin koltuğu.
@@ -54,20 +52,16 @@ struct TableView: View {
                         PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
-                    // Alta hizalı: yan sütunlar ıstakadan uzunsa durum çubuğu o boşluğa oturur, masa küçülmez.
-                    HStack(alignment: .bottom, spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
                         leftActions
-                        VStack(spacing: 4) {
-                        // Kimin oynadığı ve kalan saniye: ıstaka genişliğinde, ıstakanın hemen üstünde.
-                        statusPill
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
-                            .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver, urgent: turnUrgent) }
-                            // Sıra bendeyken kalan süre: ıstakanın üst kenarındaki ahşap payda, ıstaka boyunca.
+                            .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
+                            // Sıra bendeyken kalan süre ıstakanın hemen üstünde çubuk olarak.
                             .overlay(alignment: .top) {
                                 if model.isMyTurn, let deadline = model.turnDeadline, !model.game.isOver {
-                                    TurnBar(deadline: deadline, limit: model.turnLimit, height: 4)
-                                        .padding(.horizontal, 14)
-                                        .padding(.top, 2)
+                                    TurnBar(deadline: deadline, limit: model.turnLimit, height: 5)
+                                        .padding(.horizontal, 12)
+                                        .offset(y: -9)
                                         .transition(.opacity)
                                 }
                             }
@@ -75,13 +69,12 @@ struct TableView: View {
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -44)
+                                        .offset(y: -24)
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
                             }
                             .reportFrame { drag.rackFrame = $0 }
-                        }
                         rightActions
                     }
                 }
@@ -144,17 +137,6 @@ struct TableView: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: turnSerial)
-            // Son 10 saniyede ıstaka kırmızı parlar. Ek süre alınınca baştan.
-            .task(id: model.isMyTurn && !model.game.isOver ? model.turnDeadline : nil) {
-                turnUrgent = false
-                guard model.isMyTurn, !model.game.isOver, let deadline = model.turnDeadline else { return }
-                let wait = deadline.timeIntervalSinceNow - 10
-                if wait > 0 {
-                    try? await Task.sleep(for: .seconds(wait))
-                    if Task.isCancelled { return }
-                }
-                withAnimation(.easeInOut(duration: 0.3)) { turnUrgent = true }
-            }
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
             }
@@ -314,6 +296,7 @@ struct TableView: View {
                 }
                 .padding(10)
                 .padding(.top, 12) // sağ üstteki "Seri alanı" yazısına yer
+                .padding(.bottom, 30)
             }
             .animation(.snappy, value: tileSize)
         }
@@ -328,8 +311,16 @@ struct TableView: View {
                 .foregroundStyle(Theme.muted)
                 .padding(6)
         }
-    }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 0) {
+                statusPill
+                if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
+            }
+            .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
+            .padding(.bottom, 6)
+        }
 
+    }
 
     static let maxMeldTileSize: CGFloat = 0.64
     static let roomyMeldTileSize: CGFloat = 0.85
@@ -338,7 +329,7 @@ struct TableView: View {
     /// Masadaki perlerin alana sığdığı en büyük taş ölçeği (FlowLayout'un dizişini tahmin eder).
     private func meldTileSize(in area: CGSize, showsPairs: Bool) -> CGFloat {
         let width = area.width - 20
-        var height = area.height - 20 - 12
+        var height = area.height - 20 - 12 - 30
         if showsPairs {
             // Çift alanı: başlık + çift sıraları (çift 2 × 0.6 ölçekli taş).
             let pairCount = model.game.pairs.count + model.draftPairs.count + 1
@@ -412,9 +403,8 @@ struct TableView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 14).padding(.vertical, 5)
-        .frame(maxWidth: .infinity)
         .contentTransition(.opacity)
-        // Sıra bendeyken kutu pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
+        // Sıra bendeyken hap pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
             if myTurnPill {
                 RoundedRectangle(cornerRadius: 10)
@@ -423,23 +413,25 @@ struct TableView: View {
         }
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         .animation(.easeInOut(duration: 0.25), value: myTurnPill)
+        .padding(.horizontal, 8)
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
     }
 
-    /// Çiple ek süre: "+30 sn · 50 çip". Sağ sütunun en üstünde; çevrimiçinde yeri hep ayrılır (düzen oynamasın).
+    /// Çiple ek süre: "+30 sn · 50 çip".
     private var extendButton: some View {
         Button { model.extendTurn() } label: {
             HStack(spacing: 4) {
+                Image(systemName: "timer").font(.system(size: 11, weight: .heavy))
                 Text("+\(TurnTime.extraSeconds) sn")
-                ChipIcon(size: 13)
+                Text("·").opacity(0.5)
+                ChipIcon(size: 12)
                 Text("\(TurnTime.cost)")
             }
-            .font(.system(size: 12, weight: .heavy, design: .rounded))
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .foregroundStyle(Theme.cream)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .woodPanel(cornerRadius: 10, highlighted: true)
         }
-        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
-        .disabled(!model.canExtendTurn)
-        .opacity(model.canExtendTurn ? 1 : 0.45)
-        .animation(.snappy(duration: 0.2), value: model.canExtendTurn)
         .accessibilityLabel("\(TurnTime.extraSeconds) saniye ek süre al, \(TurnTime.cost) çip")
     }
 
@@ -493,7 +485,6 @@ struct TableView: View {
     /// Istakanın sağı: tur düğmeleri.
     private var rightActions: some View {
         VStack(spacing: 7) {
-            if model.isOnline { extendButton }
             if model.draftChanged {
                 Button("Tamam") { withAnimation(.snappy) { model.commit() } }
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
@@ -702,7 +693,7 @@ private struct TurnSeconds: View {
     let limit: Double
     /// Sıra bende mi (son saniyelerde vurgu için).
     let mine: Bool
-    /// Pirinç zeminde koyu yazı (renkli rakam pirinçte okunmaz; aciliyeti çizgi ve büyüme gösterir).
+    /// Pirinç zeminde koyu yazı (renkli rakam pirinçte okunmaz).
     var onBrass = false
 
     var body: some View {
@@ -1222,19 +1213,16 @@ private struct OpponentProfile: View {
 /// Sıra bendeyken ıstakanın çevresinde yavaşça nabız gibi atan pirinç çerçeve.
 private struct TurnGlow: View {
     let active: Bool
-    /// Son saniyeler: kırmızı ve daha hızlı atar.
-    var urgent = false
 
     var body: some View {
         if active {
-            let color = urgent ? TurnColor.alarm : Theme.brassLight
             PhaseAnimator([0.35, 1.0]) { phase in
                 RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(color, lineWidth: urgent ? 3 : 2.5)
-                    .shadow(color: (urgent ? color : Theme.brass).opacity(0.8 * phase), radius: urgent ? 12 : 10)
+                    .strokeBorder(Theme.brassLight, lineWidth: 2.5)
+                    .shadow(color: Theme.brass.opacity(0.8 * phase), radius: 10)
                     .opacity(phase)
                     .padding(-3)
-            } animation: { _ in .easeInOut(duration: urgent ? 0.45 : 0.9) }
+            } animation: { _ in .easeInOut(duration: 0.9) }
             .allowsHitTesting(false)
             .transition(.opacity)
         }
