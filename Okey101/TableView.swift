@@ -395,24 +395,30 @@ struct TableView: View {
     }
 
     private var statusPill: some View {
-        HStack(spacing: 7) {
+        // Yazı ortada; kalan saniye sol kenarda.
+        ZStack {
+            Group {
+                if let message = model.message {
+                    Text(message)
+                        .foregroundStyle(Theme.cream)
+                        .onTapGesture { model.message = nil }
+                } else {
+                    Text(statusText)
+                        .foregroundStyle(myTurnPill ? Theme.wood : Theme.brass)
+                }
+            }
+            .padding(.horizontal, 30)
             if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
                 TurnSeconds(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn, onBrass: myTurnPill)
-            }
-            if let message = model.message {
-                Text(message)
-                    .foregroundStyle(Theme.cream)
-                    .onTapGesture { model.message = nil }
-            } else {
-                Text(statusText)
-                    .foregroundStyle(myTurnPill ? Theme.wood : Theme.brass)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(size: 12, weight: .bold))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .padding(.horizontal, 14).padding(.vertical, 5)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        // Istakanın ortasında dar şerit: geniş olunca yanlar boş kalıyordu.
+        .frame(maxWidth: 380)
         .contentTransition(.opacity)
         // Sıra bendeyken kutu pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
