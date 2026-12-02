@@ -5,7 +5,7 @@ import { defineRailway, github, project, service } from "railway/iac";
 export const partial = "OkeyKastet";
 export default defineRailway(() => {
   const OkeyKastet = service("OkeyKastet", {
-    source: github("BurakcanErek/OkeyKastet", { branch: "main", upstreamUrl: "https://github.com/BurakcanErek/OkeyKastet" }),
+    source: github("BurakcanErek/OkeyKastet", { branch: "prod", upstreamUrl: "https://github.com/BurakcanErek/OkeyKastet" }),
     build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile", watchPatterns: ["Server/**", "OkeyEngine/Sources/**", "OkeyEngine/Package.swift", "Dockerfile"] },
     healthcheck: "/health",
     healthcheckTimeout: 120,
