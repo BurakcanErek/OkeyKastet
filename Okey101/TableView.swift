@@ -56,15 +56,15 @@ struct TableView: View {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
-                            // Kimin oynadığı, kalan süre ve ek süre: ıstakanın üst kenarına oturan sekme.
+                            // Kimin oynadığı, kalan süre ve ek süre: ıstakanın hemen üstünde, ıstakaya binmez.
                             .overlay(alignment: .top) {
-                                statusRow.offset(y: -14)
+                                statusRow.alignmentGuide(.top) { $0[.bottom] + 3 }
                             }
                             // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -40)
+                                        .offset(y: -50)
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
@@ -72,7 +72,7 @@ struct TableView: View {
                             .reportFrame { drag.rackFrame = $0 }
                         rightActions
                     }
-                    .padding(.top, 8) // ıstakanın üstündeki sekmeye yer
+                    .padding(.top, 21) // ıstakanın üstündeki durum kutusuna yer
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
