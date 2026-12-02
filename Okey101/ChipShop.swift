@@ -12,10 +12,31 @@ final class ChipShop {
     var notice: String?
     private var updates: Task<Void, Never>?
 
+    /// Ürünler App Store'dan gelmedi (bağlantı yok ya da ürünler henüz açık değil).
+    private(set) var loadFailed = false
+
     func load() async {
         guard products.isEmpty else { return }
         let loaded = (try? await Product.products(for: ChipStore.packs.map(\.productID))) ?? []
         products = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        loadFailed = loaded.isEmpty
+    }
+
+    func reload() async {
+        products = [:]
+        loadFailed = false
+        await load()
+    }
+
+    /// Paketin en küçük pakete göre lira başına kaç yüzde fazla çip verdiği (gerçek fiyatlardan; %5 altı gösterilmez).
+    func bonus(for pack: ChipPack) -> Int? {
+        guard let base = ChipStore.packs.first, base != pack,
+              let basePrice = products[base.productID]?.price, let price = products[pack.productID]?.price,
+              basePrice > 0, price > 0 else { return nil }
+        let perUnit = Double(pack.chips) / NSDecimalNumber(decimal: price).doubleValue
+        let basePerUnit = Double(base.chips) / NSDecimalNumber(decimal: basePrice).doubleValue
+        let percent = Int(((perUnit / basePerUnit - 1) * 100).rounded())
+        return percent >= 5 ? percent : nil
     }
 
     func purchase(_ pack: ChipPack, account: Account) async {

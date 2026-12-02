@@ -609,13 +609,23 @@ struct OnlineView: View {
                         }
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.top, shopKind == nil ? 10 : 2).padding(.bottom, 2).padding(.horizontal, shopKind == nil ? 4 : 0)
             }
             .id(shopKind)
-            Text(shopKind == nil
-                 ? (chipShop.notice ?? "Çipler hesabına eklenir; Apple ile girersen her cihazda seninle gelir.")
-                 : "Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            if shopKind == nil, chipShop.loadFailed {
+                HStack(spacing: 10) {
+                    Label("Mağaza şu an yüklenemedi.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.coral)
+                    Button("Tekrar dene") { Task { await chipShop.reload() } }
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Theme.brassLight)
+                }
+            } else {
+                Text(shopKind == nil
+                     ? (chipShop.notice ?? "Çipler hemen hesabına eklenir. Apple ile giriş yaptıysan her cihazda seninle gelir.")
+                     : "Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            }
         }
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -625,41 +635,88 @@ struct OnlineView: View {
 
     private func chipCard(_ pack: ChipPack) -> some View {
         let product = chipShop.products[pack.productID]
-        return VStack(spacing: 10) {
+        let featured = pack.tag != nil
+        let size = ChipStore.packs.firstIndex(of: pack) ?? 0
+        return VStack(spacing: 4) {
             ZStack {
-                // Çip yığını: paket büyüdükçe daha çok çip.
-                let count = [5_000: 1, 15_000: 2, 50_000: 3, 150_000: 4][pack.chips] ?? 1
-                ForEach(0..<count, id: \.self) { index in
-                    ChipIcon(size: 34)
-                        .offset(x: CGFloat(index) * 14 - CGFloat(count - 1) * 7, y: CGFloat(index % 2) * -6)
+                // Arkada pirinç parıltısı; paket büyüdükçe yığın da büyür.
+                Ellipse()
+                    .fill(RadialGradient(colors: [Theme.brass.opacity(featured ? 0.45 : 0.28), .clear],
+                                         center: .center, startRadius: 4, endRadius: 62))
+                    .frame(width: 136, height: 64)
+                ChipPile(size: size)
+            }
+            .frame(height: 58)
+            VStack(spacing: -2) {
+                Text(pack.chips.formatted())
+                    .font(.system(size: 25, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(LinearGradient(colors: [Theme.brassTop, Theme.brassLight], startPoint: .top, endPoint: .bottom))
+                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+                Text("ÇİP")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(2.5)
+                    .foregroundStyle(Theme.muted)
+            }
+            // Bonus satırı: kartların boyu eşit kalsın diye yer hep ayrılır.
+            Group {
+                if let bonus = chipShop.bonus(for: pack) {
+                    Label("%\(bonus) daha fazla çip", systemImage: "arrow.up.right")
+                        .foregroundStyle(Color(hex: 0x7FD49B))
+                } else if size == 0 {
+                    Text("Başlangıç paketi").foregroundStyle(Theme.muted.opacity(0.8))
+                } else {
+                    Color.clear
                 }
             }
-            .frame(height: 70)
-            .overlay(alignment: .topTrailing) {
-                if let tag = pack.tag {
-                    Text(tag)
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Theme.wood)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.brass))
-                        .offset(x: 8, y: -6)
-                }
-            }
-            Text("\(pack.chips.formatted()) çip")
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.brassLight)
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .lineLimit(1)
+            .frame(height: 16)
             Button {
                 Task { await chipShop.purchase(pack, account: account) }
             } label: {
                 Text(product?.displayPrice ?? "—")
+                    .font(.system(size: 17, weight: .black, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
+            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 40))
             .disabled(product == nil || chipShop.isPurchasing)
             .opacity(product == nil ? 0.5 : 1)
+            .padding(.top, 2)
         }
-        .padding(12)
-        .frame(width: 170)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
+        .padding(.top, 14).padding(.horizontal, 12).padding(.bottom, 12)
+        .frame(width: 164)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(LinearGradient(colors: [.black.opacity(featured ? 0.34 : 0.28), .black.opacity(0.14)],
+                                     startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(featured
+                              ? AnyShapeStyle(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
+                              : AnyShapeStyle(Color.white.opacity(0.07)),
+                              lineWidth: featured ? 1.5 : 1)
+        )
+        .overlay(alignment: .top) {
+            if let tag = pack.tag {
+                // Kartın üst kenarına oturan şerit; tek satırda kalır.
+                HStack(spacing: 4) {
+                    Image(systemName: size == ChipStore.packs.count - 1 ? "crown.fill" : "star.fill")
+                        .font(.system(size: 9, weight: .black))
+                    Text(tag.uppercased(with: Locale(identifier: "tr_TR")))
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .tracking(0.6)
+                }
+                .fixedSize()
+                .foregroundStyle(Theme.wood)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Capsule().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom)))
+                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                .offset(y: -10)
+            }
+        }
+        .shadow(color: featured ? Theme.brass.opacity(0.25) : .clear, radius: 8)
     }
 
     @ViewBuilder private func shopPreview(_ item: ShopItem) -> some View {
@@ -1016,6 +1073,31 @@ struct OnlineView: View {
 }
 
 // MARK: - Parçalar
+
+/// Mağaza kartındaki çip yığınları: `size` 0 en küçük paket; büyüdükçe sütun ve yükseklik artar.
+private struct ChipPile: View {
+    let size: Int
+
+    private var columns: [Int] {
+        [[3], [3, 4], [3, 5, 4], [4, 6, 5, 3]][min(max(size, 0), 3)]
+    }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: -10) {
+            ForEach(Array(columns.enumerated()), id: \.offset) { _, height in
+                ZStack(alignment: .bottom) {
+                    ForEach(0..<height, id: \.self) { level in
+                        ChipIcon(size: 30)
+                            .scaleEffect(x: 1, y: 0.55)
+                            .offset(y: -CGFloat(level) * 6)
+                    }
+                }
+                .frame(width: 30, height: 30 * 0.55 + CGFloat(height - 1) * 6, alignment: .bottom)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
 
 /// Pirinç çip simgesi.
 struct ChipIcon: View {
