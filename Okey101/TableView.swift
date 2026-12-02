@@ -54,8 +54,12 @@ struct TableView: View {
                         PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
-                    HStack(alignment: .center, spacing: 8) {
+                    // Alta hizalı: yan sütunlar ıstakadan uzunsa durum çubuğu o boşluğa oturur, masa küçülmez.
+                    HStack(alignment: .bottom, spacing: 8) {
                         leftActions
+                        VStack(spacing: 4) {
+                        // Kimin oynadığı ve kalan saniye: ıstaka genişliğinde, ıstakanın hemen üstünde.
+                        statusPill
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver, urgent: turnUrgent) }
                             // Sıra bendeyken kalan süre: ıstakanın üst kenarındaki ahşap payda, ıstaka boyunca.
@@ -67,23 +71,19 @@ struct TableView: View {
                                         .transition(.opacity)
                                 }
                             }
-                            // Kimin oynadığı, kalan süre ve ek süre: ıstakanın hemen üstünde, ıstakaya binmez.
-                            .overlay(alignment: .top) {
-                                statusRow.alignmentGuide(.top) { $0[.bottom] + 3 }
-                            }
                             // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -50)
+                                        .offset(y: -44)
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
                             }
                             .reportFrame { drag.rackFrame = $0 }
+                        }
                         rightActions
                     }
-                    .padding(.top, 21) // ıstakanın üstündeki durum kutusuna yer
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -144,19 +144,16 @@ struct TableView: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: turnSerial)
-            // Son 10 ve 5 saniyede titreşim; 10 saniyeden sonra ıstaka kırmızı parlar. Ek süre alınınca baştan.
+            // Son 10 saniyede ıstaka kırmızı parlar. Ek süre alınınca baştan.
             .task(id: model.isMyTurn && !model.game.isOver ? model.turnDeadline : nil) {
                 turnUrgent = false
                 guard model.isMyTurn, !model.game.isOver, let deadline = model.turnDeadline else { return }
-                for (index, mark) in [10.0, 5.0].enumerated() {
-                    let wait = deadline.timeIntervalSinceNow - mark
-                    if wait > 0 {
-                        try? await Task.sleep(for: .seconds(wait))
-                        if Task.isCancelled { return }
-                        if index == 0 { Haptics.thud() } else { Haptics.warning() }
-                    }
-                    if index == 0 { withAnimation(.easeInOut(duration: 0.3)) { turnUrgent = true } }
+                let wait = deadline.timeIntervalSinceNow - 10
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
+                    if Task.isCancelled { return }
                 }
+                withAnimation(.easeInOut(duration: 0.3)) { turnUrgent = true }
             }
             .onChange(of: model.eventSerial) {
                 flights.handle(model.events, model: model, frames: drag)
@@ -333,14 +330,6 @@ struct TableView: View {
         }
     }
 
-    private var statusRow: some View {
-        HStack(spacing: 0) {
-            statusPill
-            if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
-        }
-        .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
-        .fixedSize()
-    }
 
     static let maxMeldTileSize: CGFloat = 0.64
     static let roomyMeldTileSize: CGFloat = 0.85
@@ -423,6 +412,7 @@ struct TableView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 14).padding(.vertical, 5)
+        .frame(maxWidth: .infinity)
         .contentTransition(.opacity)
         // Sıra bendeyken kutu pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
@@ -433,25 +423,23 @@ struct TableView: View {
         }
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         .animation(.easeInOut(duration: 0.25), value: myTurnPill)
-        .padding(.horizontal, 8)
         .animation(.easeInOut(duration: 0.2), value: model.message ?? statusText)
     }
 
-    /// Çiple ek süre: "+30 sn · 50 çip".
+    /// Çiple ek süre: "+30 sn · 50 çip". Sağ sütunun en üstünde; çevrimiçinde yeri hep ayrılır (düzen oynamasın).
     private var extendButton: some View {
         Button { model.extendTurn() } label: {
             HStack(spacing: 4) {
-                Image(systemName: "timer").font(.system(size: 11, weight: .heavy))
                 Text("+\(TurnTime.extraSeconds) sn")
-                Text("·").opacity(0.5)
-                ChipIcon(size: 12)
+                ChipIcon(size: 13)
                 Text("\(TurnTime.cost)")
             }
-            .font(.system(size: 11, weight: .heavy, design: .rounded))
-            .foregroundStyle(Theme.cream)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .woodPanel(cornerRadius: 10, highlighted: true)
+            .font(.system(size: 12, weight: .heavy, design: .rounded))
         }
+        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
+        .disabled(!model.canExtendTurn)
+        .opacity(model.canExtendTurn ? 1 : 0.45)
+        .animation(.snappy(duration: 0.2), value: model.canExtendTurn)
         .accessibilityLabel("\(TurnTime.extraSeconds) saniye ek süre al, \(TurnTime.cost) çip")
     }
 
@@ -505,6 +493,7 @@ struct TableView: View {
     /// Istakanın sağı: tur düğmeleri.
     private var rightActions: some View {
         VStack(spacing: 7) {
+            if model.isOnline { extendButton }
             if model.draftChanged {
                 Button("Tamam") { withAnimation(.snappy) { model.commit() } }
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
