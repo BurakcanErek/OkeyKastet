@@ -52,28 +52,19 @@ struct TableView: View {
                         PlayerCard(model: model, drag: drag, player: 1, onTap: openProfile)
                     }
                     .frame(maxHeight: .infinity)
-                    // Kimin oynadığı, kalan saniye ve ek süre: ıstakanın ortasında, süre çubuğunun üstünde.
-                    statusRow
-                        .padding(.leading, 74 + 8).padding(.trailing, 100 + 8)
-                        .padding(.bottom, 6)
                     HStack(alignment: .center, spacing: 8) {
                         leftActions
                         RackView(model: model, drag: drag, flights: flights, tileSize: rackScale)
                             .overlay { TurnGlow(active: model.isMyTurn && !model.game.isOver) }
-                            // Sıra bendeyken kalan süre ıstakanın hemen üstünde çubuk olarak.
+                            // Kimin oynadığı, kalan süre ve ek süre: ıstakanın üst kenarına oturan sekme.
                             .overlay(alignment: .top) {
-                                if model.isMyTurn, let deadline = model.turnDeadline, !model.game.isOver {
-                                    TurnBar(deadline: deadline, limit: model.turnLimit, height: 5)
-                                        .padding(.horizontal, 12)
-                                        .offset(y: -9)
-                                        .transition(.opacity)
-                                }
+                                statusRow.offset(y: -14)
                             }
                             // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
                             .overlay(alignment: .top) {
                                 if showsTurnBanner {
                                     TurnBanner()
-                                        .offset(y: -24)
+                                        .offset(y: -40)
                                         .allowsHitTesting(false)
                                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
@@ -81,6 +72,7 @@ struct TableView: View {
                             .reportFrame { drag.rackFrame = $0 }
                         rightActions
                     }
+                    .padding(.top, 8) // ıstakanın üstündeki sekmeye yer
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -322,7 +314,7 @@ struct TableView: View {
             if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
         }
         .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
-        .frame(maxWidth: .infinity)
+        .fixedSize()
     }
 
     static let maxMeldTileSize: CGFloat = 0.64
@@ -405,7 +397,7 @@ struct TableView: View {
         .font(.system(size: 11, weight: .bold))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .padding(.horizontal, 14).padding(.vertical, 5)
+        .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 7)
         .contentTransition(.opacity)
         .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         // Sıra bendeyken hap pirinç zemine döner.
@@ -413,6 +405,13 @@ struct TableView: View {
             if myTurnPill {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        // Kalan süre: sekmenin alt kenarında kısalan renkli çizgi.
+        .overlay(alignment: .bottom) {
+            if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
+                TurnBar(deadline: deadline, limit: model.turnLimit, height: 3)
+                    .padding(.horizontal, 8).padding(.bottom, 2)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: myTurnPill)
