@@ -411,8 +411,8 @@ struct TableView: View {
         .font(.system(size: 12, weight: .bold))
         .lineLimit(2)
         .multilineTextAlignment(.center)
-        // Yer varsa 280'e kadar geniş; dar ekranda daralır (+30 sn düğmesi hep tam kalır).
-        .frame(idealWidth: 280, maxWidth: 280)
+        // Istaka genişliğini doldurur (+30 sn düğmesi varsa yanında tam boyutunda kalır).
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 18).padding(.vertical, 5)
         .contentTransition(.opacity)
         // Sıra bendeyken hap pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
