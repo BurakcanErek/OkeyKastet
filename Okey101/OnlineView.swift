@@ -609,7 +609,7 @@ struct OnlineView: View {
                         }
                     }
                 }
-                .padding(.top, shopKind == nil ? 10 : 2).padding(.bottom, 2).padding(.horizontal, shopKind == nil ? 4 : 0)
+                .padding(.top, shopKind == nil ? 9 : 2).padding(.bottom, 2).padding(.horizontal, shopKind == nil ? 4 : 0)
             }
             .id(shopKind)
             if shopKind == nil, chipShop.loadFailed {
@@ -640,21 +640,23 @@ struct OnlineView: View {
         return VStack(spacing: 4) {
             ZStack {
                 // Arkada pirinç parıltısı; paket büyüdükçe yığın da büyür.
-                Ellipse()
+                // Daire yassıltılır; degrade kenarda tamamen söner, çizgi kalmaz.
+                Circle()
                     .fill(RadialGradient(colors: [Theme.brass.opacity(featured ? 0.45 : 0.28), .clear],
-                                         center: .center, startRadius: 4, endRadius: 62))
-                    .frame(width: 136, height: 64)
+                                         center: .center, startRadius: 4, endRadius: 66))
+                    .frame(width: 132, height: 132)
+                    .scaleEffect(x: 1, y: 0.45)
+                    .frame(height: 60)
                 ChipPile(size: size)
             }
-            .frame(height: 58)
-            VStack(spacing: -2) {
+            .frame(height: 54)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(pack.chips.formatted())
                     .font(.system(size: 25, weight: .black, design: .rounded).monospacedDigit())
                     .foregroundStyle(LinearGradient(colors: [Theme.brassTop, Theme.brassLight], startPoint: .top, endPoint: .bottom))
                     .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
-                Text("ÇİP")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(2.5)
+                Text("çip")
+                    .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .foregroundStyle(Theme.muted)
             }
             // Bonus satırı: kartların boyu eşit kalsın diye yer hep ayrılır.
@@ -679,10 +681,9 @@ struct OnlineView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 40))
+            .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
             .disabled(product == nil || chipShop.isPurchasing)
             .opacity(product == nil ? 0.5 : 1)
-            .padding(.top, 2)
         }
         .padding(.top, 14).padding(.horizontal, 12).padding(.bottom, 12)
         .frame(width: 164)
@@ -713,7 +714,7 @@ struct OnlineView: View {
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom)))
                 .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                .offset(y: -10)
+                .offset(y: -9)
             }
         }
         .shadow(color: featured ? Theme.brass.opacity(0.25) : .clear, radius: 8)
