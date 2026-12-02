@@ -76,7 +76,7 @@ actor Room {
     private static let quickHands = Int(ProcessInfo.processInfo.environment["QUICK_HANDS"] ?? "") ?? Chips.quickHands
     /// Tur süresi; denemede `TURN_SECONDS` ortam değişkeniyle kısaltılabilir.
     static let turnLimit: Duration = .seconds(Int(ProcessInfo.processInfo.environment["TURN_SECONDS"] ?? "") ?? 45)
-    static let awayAfterTimeouts = 2
+    static let awayAfterTimeouts = 3
     /// Bekleme odasında kopan oyuncunun koltuğu bu kadar tutulur (ör. kodu paylaşırken uygulama arkada).
     private static let lobbyGraceTime: Duration = .seconds(90)
     /// Herkes kopunca masa bu kadar açık kalır.
