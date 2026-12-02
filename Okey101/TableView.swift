@@ -320,7 +320,12 @@ struct TableView: View {
     private var statusRow: some View {
         HStack(spacing: 0) {
             statusPill
-            if model.canExtendTurn { extendButton.transition(.scale.combined(with: .opacity)) }
+            if model.canExtendTurn {
+                extendButton
+                    .fixedSize()
+                    .layoutPriority(1)
+                    .transition(.scale.combined(with: .opacity))
+            }
         }
         .animation(.snappy(duration: 0.25), value: model.canExtendTurn)
     }
@@ -406,7 +411,8 @@ struct TableView: View {
         .font(.system(size: 12, weight: .bold))
         .lineLimit(2)
         .multilineTextAlignment(.center)
-        .frame(minWidth: 280)
+        // Yer varsa 280'e kadar geniş; dar ekranda daralır (+30 sn düğmesi hep tam kalır).
+        .frame(idealWidth: 280, maxWidth: 280)
         .padding(.horizontal, 18).padding(.vertical, 5)
         .contentTransition(.opacity)
         // Sıra bendeyken hap pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
