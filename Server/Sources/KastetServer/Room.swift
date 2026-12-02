@@ -13,9 +13,8 @@ struct SeatProfile: Sendable {
 /// Bir masa: davet kodlu özel masa ya da hızlı maç (bahisli, reytingli). Oyunun tek doğru kaynağı burasıdır: hamleler motorla doğrulanır,
 /// her oyuncuya yalnızca kendi görmesi gereken hâl gönderilir. Boş ya da ayrılan koltuklarda bot oynar.
 ///
-/// Tur süresi: insan oyuncunun `turnLimit` saniyesi vardır; dolunca yerine bot hamlesi yapılır.
-/// Üst üste `awayAfterTimeouts` kez süresini kaçıran oyuncu "uzakta" sayılır ve bir hamle
-/// gönderene kadar yerine bot oynar.
+/// Tur süresi: insan oyuncunun `turnLimit` saniyesi vardır; dolunca o tur yerine bot hamlesi yapılır.
+/// Oyuncu bağlı kaldıkça kontrol hep ondadır; bot yalnızca bağlantı koptuğunda koltuğu devralır.
 ///
 /// Yeniden bağlanma: her insan koltuğunun gizli bir anahtarı vardır. Bağlantı koparsa koltuk
 /// boşaltılmaz; oyun sürüyorsa yerine bot oynar, oyuncu anahtarla (`rejoin`) aynı koltuğa döner.
@@ -28,8 +27,6 @@ actor Room {
         var player: UUID?
         /// Yeniden bağlanma anahtarı; bot koltuklarında ve masadan bilerek kalkan oyuncuda nil.
         var token: String?
-        /// Üst üste kaçırılan tur sayısı.
-        var timeouts = 0
         /// Oyun sürerken masadan bilerek kalktı: hızlı maçta sonuncu sayılır.
         var forfeited = false
         /// Açık profil (insan koltuklarında).
@@ -41,8 +38,8 @@ actor Room {
         var isHuman: Bool { player != nil }
         /// Oyuncu bu koltuğa dönebilir mi?
         var canReturn: Bool { token != nil }
-        /// Bu koltukta şu an bot mu oynuyor (hiç insan yok, bağlantı koptu ya da uzakta).
-        var isBot: Bool { client == nil || timeouts >= Room.awayAfterTimeouts }
+        /// Bu koltukta şu an bot mu oynuyor (hiç insan yok ya da bağlantı koptu).
+        var isBot: Bool { client == nil }
     }
 
     let code: String
@@ -76,7 +73,6 @@ actor Room {
     private static let quickHands = Int(ProcessInfo.processInfo.environment["QUICK_HANDS"] ?? "") ?? Chips.quickHands
     /// Tur süresi; denemede `TURN_SECONDS` ortam değişkeniyle kısaltılabilir.
     static let turnLimit: Duration = .seconds(Int(ProcessInfo.processInfo.environment["TURN_SECONDS"] ?? "") ?? 45)
-    static let awayAfterTimeouts = 2
     /// Bekleme odasında kopan oyuncunun koltuğu bu kadar tutulur (ör. kodu paylaşırken uygulama arkada).
     private static let lobbyGraceTime: Duration = .seconds(90)
     /// Herkes kopunca masa bu kadar açık kalır.
@@ -125,7 +121,6 @@ actor Room {
               seat.player == player else { return nil }
         if let old = seat.client, old !== client { await old.roomClosed() }
         seat.client = client
-        seat.timeouts = 0
         seats[index] = seat
         lobbyGrace.removeValue(forKey: index)?.cancel()
         emptyTask?.cancel()
@@ -227,12 +222,6 @@ actor Room {
         if case let .react(index) = message {
             react(index, from: seat)
             return
-        }
-        // Hamle gönderen oyuncu artık uzakta değildir.
-        if seats[seat]?.timeouts ?? 0 > 0 {
-            let wasAway = seats[seat]?.isBot == true
-            seats[seat]?.timeouts = 0
-            if wasAway { changed() }
         }
         switch message {
         case let .start(count):
@@ -421,12 +410,8 @@ actor Room {
             return
         }
         self.game = game
-        seats[seat]?.timeouts += 1
         changed()
-        let away = seats[seat]?.isBot == true
-        seats[seat]?.client?.send(.failure(away
-            ? "Süren yine doldu; bir hamle yapana kadar yerine bot oynayacak."
-            : "Süren doldu; senin yerine oynandı."))
+        seats[seat]?.client?.send(.failure("Süren doldu; senin yerine oynandı."))
     }
 
     private static func seconds(_ duration: Duration) -> Double {
