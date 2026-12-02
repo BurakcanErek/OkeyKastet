@@ -235,7 +235,7 @@ public enum Chips {
     /// Hızlı maça giriş bahsi; özel masada çip oynanmaz.
     public static let stake = 100
     /// Hızlı maçın el sayısı.
-    public static let quickHands = 3
+    public static let quickHands = 1
     /// Ortadaki bahsin (4 × bahis) sıraya göre dağılımı: 1. 250, 2. 150, 3. ve 4. 0.
     public static let payouts = [250, 150, 0, 0]
     /// Hızlı maçta sıradaki ilk oyuncu bu kadar bekleyince eksik koltuklara bot oturur.
