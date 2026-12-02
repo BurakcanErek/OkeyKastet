@@ -571,6 +571,16 @@ struct OnlineView: View {
     // MARK: Mağaza
 
     private func shop(_ profile: PlayerProfile) -> some View {
+        // İçerik sayfaya sığmazsa kendi içinde kayar; sayfayı taşırıp başlığı ve Geri'yi yukarı itmez.
+        ScrollView(.vertical) { shopBody(profile).padding(16) }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .woodPanel(cornerRadius: 16)
+            .disabled(account.isBusy)
+    }
+
+    private func shopBody(_ profile: PlayerProfile) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 ForEach([nil] + ShopKind.allCases.map(Optional.some), id: \.self) { kind in
@@ -627,10 +637,6 @@ struct OnlineView: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .padding(16)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .woodPanel(cornerRadius: 16)
-        .disabled(account.isBusy)
     }
 
     private func chipCard(_ pack: ChipPack) -> some View {
