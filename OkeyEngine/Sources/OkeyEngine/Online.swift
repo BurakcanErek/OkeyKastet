@@ -44,8 +44,9 @@ public enum ServerMessage: Codable, Sendable {
     case rejected(KastetError)
     /// Başka bir sorun (masa bulunamadı, dolu, oyun başlamış...).
     case failure(String)
-    /// Hızlı maç sırasında bekleyen oyuncu sayısı (4 olunca masa kurulur).
-    case matching(players: Int)
+    /// Hızlı maç sırasında bekleyen oyuncu sayısı (4 olunca masa kurulur). `botsIn`: kaç saniye sonra
+    /// eksik koltuklara bot oturup masanın kurulacağı (eski sunucularda yok).
+    case matching(players: Int, botsIn: Int? = nil)
     /// Hızlı maç bitti: çip ve reyting değişimi, güncel profil.
     case result(MatchResult)
     /// Bir oyuncu tepki gönderdi; koltuk alıcıya göre döndürülmüştür (0 = kendisi).
@@ -237,6 +238,19 @@ public enum Chips {
     public static let quickHands = 3
     /// Ortadaki bahsin (4 × bahis) sıraya göre dağılımı: 1. 250, 2. 150, 3. ve 4. 0.
     public static let payouts = [250, 150, 0, 0]
+    /// Hızlı maçta sıradaki ilk oyuncu bu kadar bekleyince eksik koltuklara bot oturur.
+    public static let quickFillSeconds = 10
+
+    /// Botlu hızlı maçta ortadaki bahsin (gerçek oyuncu × bahis) gerçek oyuncular arasındaki sıraya göre
+    /// dağılımı. Botlar çip ödemez, almaz; tek gerçek oyuncu varsa maç alıştırmadır (bahis yok).
+    public static func payouts(forHumans humans: Int) -> [Int] {
+        switch humans {
+        case 4...: Chips.payouts
+        case 3: [200, 100, 0]
+        case 2: [200, 0]
+        default: [0]
+        }
+    }
     public static let startingRating = 800
 }
 
@@ -421,15 +435,18 @@ public struct MatchResult: Codable, Sendable, Equatable {
     /// Bahis düşüldükten sonraki net çip değişimi.
     public var chips: Int
     public var rating: Int
-    /// Sıra (1-4).
+    /// Sıra (gerçek oyuncular arasında, 1-4).
     public var place: Int
     public var profile: PlayerProfile
+    /// Masada tek gerçek oyuncu vardı: çip ve reyting işlenmedi.
+    public var practice: Bool?
 
-    public init(chips: Int, rating: Int, place: Int, profile: PlayerProfile) {
+    public init(chips: Int, rating: Int, place: Int, profile: PlayerProfile, practice: Bool? = nil) {
         self.chips = chips
         self.rating = rating
         self.place = place
         self.profile = profile
+        self.practice = practice
     }
 }
 

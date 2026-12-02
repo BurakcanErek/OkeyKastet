@@ -53,8 +53,8 @@ struct OnlineView: View {
             } else {
                 FeltTable { content.padding(.horizontal, 36).padding(.vertical, 10) }
                     .transition(.opacity)
-                if case let .matching(players) = session.phase {
-                    MatchingPanel(players: players) { session.cancelMatch() }
+                if case let .matching(players, botsAt) = session.phase {
+                    MatchingPanel(players: players, botsAt: botsAt) { session.cancelMatch() }
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 if showsWheel {
@@ -1034,9 +1034,10 @@ struct ChipIcon: View {
     }
 }
 
-/// Hızlı maç sırasında: kaç oyuncunun hazır olduğu ve vazgeç düğmesi.
+/// Hızlı maç sırasında: kaç oyuncunun hazır olduğu, botların ne zaman oturacağı ve vazgeç düğmesi.
 private struct MatchingPanel: View {
     let players: Int
+    let botsAt: Date?
     let onCancel: () -> Void
 
     var body: some View {
@@ -1052,9 +1053,22 @@ private struct MatchingPanel: View {
                             .symbolEffect(.pulse, isActive: index == players)
                     }
                 }
-                Text("\(players) / 4 oyuncu hazır · 4 kişi olunca masa kurulur")
+                Text("\(players) / 4 oyuncu hazır")
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
                     .monospacedDigit()
+                if let botsAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let left = max(0, Int(botsAt.timeIntervalSince(context.date).rounded(.up)))
+                        Text(left > 0 ? "\(left) sn sonra eksik koltuklara bot oturur" : "Masa kuruluyor…")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.cream)
+                            .monospacedDigit()
+                            .contentTransition(.numericText(countsDown: true))
+                    }
+                    Text(players > 1 ? "Botlar çip ve reyting almaz; bahis gerçek oyuncular arasında"
+                                     : "Tek başına: alıştırma maçı, çip ve reyting işlenmez")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center)
+                }
                 Button("Vazgeç", action: onCancel)
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 40))
                     .frame(width: 160)

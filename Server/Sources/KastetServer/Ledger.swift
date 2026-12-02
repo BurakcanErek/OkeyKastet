@@ -4,8 +4,8 @@ import OkeyEngine
 
 /// Hızlı maçın çip ve reyting hesabı (veritabanında).
 ///
-/// - Giriş: her oyuncudan `Chips.stake` alınır; ortada 4 × bahis birikir.
-/// - Sonuç: en düşük toplam birinci olur. Ortadaki çip `Chips.payouts` oranında dağıtılır;
+/// - Giriş: her gerçek oyuncudan `Chips.stake` alınır; ortada oyuncu sayısı × bahis birikir (botlar katılmaz).
+/// - Sonuç: gerçek oyuncular arasında en düşük toplam birinci olur. Ortadaki çip `Chips.payouts(forHumans:)` ile dağıtılır;
 ///   berabere kalanlar paylarını eşit bölüşür. Masadan bilerek kalkan oyuncu sonuncu sayılır.
 /// - Reyting: oyuncular ikişer ikişer karşılaştırılır (Elo, K = 32).
 struct Ledger: Sendable {
@@ -44,9 +44,11 @@ struct Ledger: Sendable {
     }
 
     /// Sıraları hesaplar, çip ve reytingi işler. Koltuk sırasına göre sonuçlar döner.
-    func settle(_ entries: [Entry]) async -> [Int: MatchResult] {
+    /// Yalnızca gerçek oyuncular gelir (botlar çip ve reyting almaz); pay tablosu oyuncu sayısına göredir.
+    /// `staked` false ise (tek oyunculu alıştırma) hiçbir şey işlenmez, yalnızca sıra döner.
+    func settle(_ entries: [Entry], staked: Bool = true) async -> [Int: MatchResult] {
         let places = Self.places(entries)
-        let payouts = Self.payouts(places)
+        let payouts = Self.payouts(places, table: Chips.payouts(forHumans: entries.count))
         do {
             return try await database().transaction { db in
                 let rows = try await Player.query(on: db).filter(\.$id ~~ entries.map(\.player)).all()
@@ -55,6 +57,11 @@ struct Ledger: Sendable {
                 var results: [Int: MatchResult] = [:]
                 for (index, entry) in entries.enumerated() {
                     guard let row = rows.first(where: { $0.id == entry.player }) else { continue }
+                    guard staked else {
+                        results[entry.seat] = MatchResult(chips: 0, rating: 0, place: places[index], profile: row.profile,
+                                                          practice: true)
+                        continue
+                    }
                     row.chips += payouts[index]
                     row.rating = max(100, row.rating + changes[index])
                     row.games += 1
@@ -81,10 +88,10 @@ struct Ledger: Sendable {
     }
 
     /// Sıraya göre ortadaki çipten alınan pay; berabere kalanlar kapladıkları sıraların payını bölüşür.
-    static func payouts(_ places: [Int]) -> [Int] {
+    static func payouts(_ places: [Int], table: [Int] = Chips.payouts) -> [Int] {
         places.map { place in
             let tied = places.filter { $0 == place }.count
-            let shares = Chips.payouts.dropFirst(place - 1).prefix(tied)
+            let shares = table.dropFirst(place - 1).prefix(tied)
             return shares.reduce(0, +) / tied
         }
     }

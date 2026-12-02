@@ -7,8 +7,8 @@ final class OnlineSession {
         case idle
         case connecting
         case lobby(OnlineLobby)
-        /// Hızlı maç sırasında; sıradaki oyuncu sayısı.
-        case matching(Int)
+        /// Hızlı maç sırasında; sıradaki oyuncu sayısı ve eksik koltuklara botların oturacağı an.
+        case matching(players: Int, botsAt: Date?)
         case playing
         case failed(String)
     }
@@ -89,7 +89,7 @@ final class OnlineSession {
 
     private func connect(then first: ClientMessage) {
         disconnect()
-        phase = first == .quickMatch ? .matching(1) : .connecting
+        phase = first == .quickMatch ? .matching(players: 1, botsAt: nil) : .connecting
         open(then: first)
     }
 
@@ -117,8 +117,10 @@ final class OnlineSession {
 
     private func handle(_ message: ServerMessage) {
         switch message {
-        case let .matching(players):
-            if case .matching = phase { phase = .matching(players) }
+        case let .matching(players, botsIn):
+            if case .matching = phase {
+                phase = .matching(players: players, botsAt: botsIn.map { Date.now.addingTimeInterval(TimeInterval($0)) })
+            }
         case let .result(result):
             lastResult = result
         case let .lobby(lobby):

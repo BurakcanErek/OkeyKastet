@@ -856,7 +856,13 @@ private struct ScoreOverlay: View {
 
     /// Hızlı maç sonucu: sıra, çip ve reyting değişimi.
     @ViewBuilder private var matchResult: some View {
-        if let result = model.matchResult {
+        if let result = model.matchResult, result.practice == true {
+            Text("Alıştırma maçı · çip ve reyting işlenmedi")
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(Capsule().fill(.black.opacity(0.25)))
+        } else if let result = model.matchResult {
             HStack(spacing: 14) {
                 Text("\(result.place). sıra")
                 Label(Self.signed(result.chips) + " çip", systemImage: "circle.circle.fill")

@@ -47,11 +47,13 @@ actor Room {
 
     let code: String
     let hostSeat = 0
-    /// Hızlı maç: bahisli ve reytingli; bekleme odası yok, botla doldurulmaz.
+    /// Hızlı maç: bahisli ve reytingli; bekleme odası yok. Eksik koltuklarda bot oynar (çip ve reyting almaz).
     let isRanked: Bool
     private let ledger: Ledger
     /// Oyun sonu çip/reyting hesabı yapıldı mı?
     private var settled = false
+    /// Hızlı maçta bahis alındı mı (tek gerçek oyuncunun botlarla oynadığı alıştırmada alınmaz).
+    private var isStaked = true
     private var seats: [Seat?] = Array(repeating: nil, count: Deal.playerCount)
     private var game: KastetGame?
     private var totals = Array(repeating: 0, count: Deal.playerCount)
@@ -100,12 +102,18 @@ actor Room {
         return (index, token)
     }
 
-    /// Hızlı maç: dört oyuncuyu oturtup oyunu hemen başlatır (bahisler alınmış olmalı).
-    func startRanked(_ players: [(profile: SeatProfile, client: Client)]) -> [Int] {
+    /// Hızlı maç: oyuncuları oturtup oyunu hemen başlatır; eksik koltuklara bot oturur.
+    /// `staked`: bahisler alındı (tek oyuncunun alıştırma maçında alınmaz, çip ve reyting işlenmez).
+    func startRanked(_ players: [(profile: SeatProfile, client: Client)], staked: Bool) -> [Int] {
         for (index, entry) in players.enumerated() {
             seats[index] = Seat(name: entry.profile.name, avatar: entry.profile.avatar, client: entry.client,
                                 player: entry.profile.id, token: UUID().uuidString, card: entry.profile.card)
         }
+        var unused = Self.botNames.filter { name in !players.contains { $0.profile.name == name } }.shuffled()
+        for index in players.count..<Deal.playerCount {
+            seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
+        }
+        isStaked = staked
         handCount = Self.quickHands
         startHand()
         return Array(players.indices)
@@ -463,9 +471,9 @@ actor Room {
             guard let seat, let player = seat.player else { return nil }
             return Ledger.Entry(seat: index, player: player, total: finalTotals[index], forfeited: seat.forfeited)
         }
-        let ledger = self.ledger
+        let ledger = self.ledger, staked = isStaked
         Task { [weak self] in
-            let results = await ledger.settle(entries)
+            let results = await ledger.settle(entries, staked: staked)
             await self?.deliver(results)
         }
     }
