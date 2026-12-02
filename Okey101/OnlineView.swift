@@ -328,7 +328,7 @@ struct OnlineView: View {
                 request.requestedScopes = [.fullName]
             } onCompletion: { result in
                 Task {
-                    await account.signInWithApple(result, fallbackName: GameOptions.current().displayName)
+                    await account.signInWithApple(result, fallbackName: GameOptions.current().onlineName)
                     session.authToken = account.token
                 }
             }
@@ -337,7 +337,7 @@ struct OnlineView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             Button("Misafir olarak devam et") {
                 Task {
-                    await account.signInAsGuest(name: GameOptions.current().displayName)
+                    await account.signInAsGuest(name: GameOptions.current().onlineName)
                     session.authToken = account.token
                 }
             }

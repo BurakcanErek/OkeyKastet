@@ -108,6 +108,52 @@ final class Player: Model, @unchecked Sendable {
         let trimmed = String((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(12))
         return trimmed.isEmpty ? nil : trimmed
     }
+
+    /// Eski istemcilerin ve eski hesapların yer tutucu adları; bunların yerine numara verilir.
+    static let placeholderNames: Set<String> = ["sen", "misafir", "oyuncu"]
+
+    /// Önerilen ad kullanılabilir mi? Boş, yer tutucu ya da otomatik numara biçimindeyse hayır.
+    static func chosenName(_ name: String?) -> String? {
+        guard let cleaned = cleanName(name), !placeholderNames.contains(cleaned.lowercased()),
+              !isNumberName(cleaned) else { return nil }
+        return cleaned
+    }
+
+    /// "K12345" biçimi otomatik adlara ayrılmıştır.
+    static func isNumberName(_ name: String) -> Bool {
+        let rest = name.dropFirst()
+        return name.first.map { $0 == "K" || $0 == "k" } == true && (5...6).contains(rest.count)
+            && rest.allSatisfy(\.isASCII) && rest.allSatisfy(\.isNumber)
+    }
+
+    /// Yeni hesabın adı: oyuncunun seçtiği ad, yoksa benzersiz numara.
+    static func newName(_ suggested: String?, on db: Database) async throws -> String {
+        if let chosen = chosenName(suggested) { return chosen }
+        return try await uniqueNumberName(on: db)
+    }
+
+    /// Kimsenin kullanmadığı bir numara: K + 5 hane; nadiren dolarsa 6 hane.
+    static func uniqueNumberName(on db: Database) async throws -> String {
+        for attempt in 0..<50 {
+            let number = attempt < 30 ? Int.random(in: 10_000...99_999) : Int.random(in: 100_000...999_999)
+            let candidate = "K\(number)"
+            if try await Player.query(on: db).filter(\.$name == candidate).first() == nil { return candidate }
+        }
+        throw Abort(.serviceUnavailable, reason: "Ad üretilemedi, tekrar dene.")
+    }
+}
+
+/// Adı "Sen", "Misafir" ya da "Oyuncu" olan eski hesaplara benzersiz numara verir.
+struct AssignNumberNames: AsyncMigration {
+    func prepare(on database: Database) async throws {
+        for player in try await Player.query(on: database).all()
+        where Player.placeholderNames.contains(player.name.lowercased()) {
+            player.name = try await Player.uniqueNumberName(on: database)
+            try await player.save(on: database)
+        }
+    }
+
+    func revert(on database: Database) async throws {}
 }
 
 struct CreatePlayers: AsyncMigration {
@@ -220,24 +266,22 @@ struct AccountRoutes: RouteCollection {
         let body = try req.content.decode(AuthRequest.self)
         guard body.credential.count >= 32 else { throw Abort(.badRequest, reason: "Geçersiz anahtar.") }
         let secret = Secrets.hash(body.credential)
-        let player = try await Player.query(on: req.db).filter(\.$guestSecretHash == secret).first()
-            ?? {
-                let created = Player(name: Player.cleanName(body.name) ?? "Misafir")
-                created.guestSecretHash = secret
-                return created
-            }()
+        if let player = try await Player.query(on: req.db).filter(\.$guestSecretHash == secret).first() {
+            return try await player.signIn(on: req.db)
+        }
+        let player = try await Player(name: Player.newName(body.name, on: req.db))
+        player.guestSecretHash = secret
         return try await player.signIn(on: req.db)
     }
 
     func apple(req: Request) async throws -> AuthResponse {
         let body = try req.content.decode(AuthRequest.self)
         let subject = try await verifyApple(body.credential, on: req)
-        let player = try await Player.query(on: req.db).filter(\.$appleSubject == subject).first()
-            ?? {
-                let created = Player(name: Player.cleanName(body.name) ?? "Oyuncu")
-                created.appleSubject = subject
-                return created
-            }()
+        if let player = try await Player.query(on: req.db).filter(\.$appleSubject == subject).first() {
+            return try await player.signIn(on: req.db)
+        }
+        let player = try await Player(name: Player.newName(body.name, on: req.db))
+        player.appleSubject = subject
         return try await player.signIn(on: req.db)
     }
 
@@ -295,7 +339,12 @@ struct AccountRoutes: RouteCollection {
     func update(req: Request) async throws -> PlayerProfile {
         let player = try await req.player()
         let body = try req.content.decode(ProfileUpdate.self)
-        if let name = Player.cleanName(body.name) { player.name = name }
+        if let name = Player.cleanName(body.name), name != player.name {
+            guard !Player.isNumberName(name) else {
+                throw Abort(.badRequest, reason: "K ve rakamlardan oluşan adlar otomatik verilir; başka bir ad seç.")
+            }
+            player.name = name
+        }
         if let avatar = body.avatar, (0..<8).contains(avatar) { player.avatar = avatar }
         if let ref = body.equip {
             guard let item = Shop.item(ref), player.profile.owns(item) else {

@@ -25,6 +25,7 @@ app.migrations.add(CreateChipPurchases())
 app.migrations.add(AddFriends())
 app.migrations.add(CreateMessaging())
 app.migrations.add(AddLastSpin())
+app.migrations.add(AssignNumberNames())
 try await app.autoMigrate()
 app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
 await AppleAccount.configure(app)

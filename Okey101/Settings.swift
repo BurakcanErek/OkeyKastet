@@ -68,6 +68,12 @@ struct GameOptions {
         return options
     }
 
+    /// Çevrimiçi hesap açılırken önerilen ad; ayarlarda ad yoksa boş (sunucu K12345 gibi bir numara verir).
+    var onlineName: String? {
+        let trimmed = playerName.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : String(trimmed.prefix(12))
+    }
+
     var displayName: String {
         let trimmed = playerName.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? "Sen" : String(trimmed.prefix(12))

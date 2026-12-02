@@ -45,7 +45,7 @@ final class Account {
             .map { profile = $0 }
     }
 
-    func signInAsGuest(name: String) async {
+    func signInAsGuest(name: String?) async {
         let secret = Keychain.read(Keychain.guestKey) ?? {
             let created = Self.randomSecret()
             Keychain.write(created, for: Keychain.guestKey)
@@ -55,7 +55,7 @@ final class Account {
     }
 
     /// "Apple ile giriş" düğmesinin sonucu.
-    func signInWithApple(_ result: Result<ASAuthorization, Error>, fallbackName: String) async {
+    func signInWithApple(_ result: Result<ASAuthorization, Error>, fallbackName: String?) async {
         switch result {
         case let .success(authorization):
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
@@ -64,7 +64,7 @@ final class Account {
                 return
             }
             // Ad yalnızca ilk girişte gelir.
-            let name = credential.fullName?.givenName ?? fallbackName
+            let name = credential.fullName?.givenName.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackName
             await signIn(path: "auth/apple", AuthRequest(credential: identity, name: name))
         case let .failure(failure):
             if (failure as? ASAuthorizationError)?.code != .canceled {
