@@ -383,7 +383,7 @@ struct TableView: View {
     private var statusPill: some View {
         HStack(spacing: 7) {
             if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
-                TurnSeconds(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn)
+                TurnSeconds(deadline: deadline, limit: model.turnLimit, mine: model.isMyTurn, onBrass: myTurnPill)
             }
             if let message = model.message {
                 Text(message)
@@ -399,14 +399,14 @@ struct TableView: View {
         .minimumScaleFactor(0.7)
         .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 7)
         .contentTransition(.opacity)
-        .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
-        // Sıra bendeyken hap pirinç zemine döner.
+        // Sıra bendeyken kutu pirinç zemine döner (ahşap panelin üstünde; altta kalırsa yazı okunmaz).
         .background {
             if myTurnPill {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
             }
         }
+        .woodPanel(cornerRadius: 10, highlighted: model.message != nil)
         // Kalan süre: sekmenin alt kenarında kısalan renkli çizgi.
         .overlay(alignment: .bottom) {
             if let deadline = model.turnDeadline, !model.game.isOver, model.online?.isReconnecting != true {
@@ -695,6 +695,8 @@ private struct TurnSeconds: View {
     let limit: Double
     /// Sıra bende mi (son saniyelerde vurgu için).
     let mine: Bool
+    /// Pirinç zeminde koyu yazı (renkli rakam pirinçte okunmaz; aciliyeti çizgi ve büyüme gösterir).
+    var onBrass = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
@@ -706,7 +708,7 @@ private struct TurnSeconds: View {
                 Text("\(Int(left.rounded(.up)))").monospacedDigit()
             }
             .font(.system(size: 11, weight: .heavy, design: .rounded))
-            .foregroundStyle(TurnColor.color(for: fraction))
+            .foregroundStyle(onBrass ? Theme.wood : TurnColor.color(for: fraction))
             .scaleEffect(urgent && mine ? 1.12 : 1)
             .animation(.easeInOut(duration: 0.25), value: urgent)
         }
