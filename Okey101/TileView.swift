@@ -5,7 +5,6 @@ struct TileView: View {
     let tile: Tile
     let context: OkeyContext
     var size: CGFloat = 1
-    var selected = false
     @Environment(\.tileSkin) private var skin
 
     var body: some View {
@@ -23,13 +22,10 @@ struct TileView: View {
         .frame(width: 34 * size, height: 48 * size)
         .shadow(color: .black.opacity(0.35), radius: 3 * size, y: 3 * size)
         .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brassLight, lineWidth: 2.5)
-            } else if context.isOkey(tile) {
+            if context.isOkey(tile) {
                 RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.brass, lineWidth: 2)
             }
         }
-        .offset(y: selected ? -7 : 0)
         .accessibilityLabel(accessibilityText)
     }
 

@@ -42,12 +42,10 @@ struct RackView: View {
             SlotHighlight(drag: drag, index: index)
                 .frame(width: 34 * tileSize, height: 48 * tileSize)
             if let id, let tile = model.tile(id) {
-                TileView(tile: tile, context: model.game.context, size: tileSize,
-                         selected: model.selected == id)
+                TileView(tile: tile, context: model.game.context, size: tileSize)
                     .matchedGeometryEffect(id: id, in: rackSpace)
                     // Sürüklenirken asıl yerinde soluk bir iz kalır; uçarak gelen taş varana kadar gizli.
                     .opacity(flights.hiddenTiles.contains(id) ? 0 : (drag.isDragging(tileID: id) ? 0.25 : 1))
-                    .onTapGesture { model.toggleSelection(id) }
                     .tileDrag(.tile(id), tile: tile, drag: drag, model: model)
             }
         }

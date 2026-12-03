@@ -18,8 +18,6 @@ final class GameModel {
     private(set) var game: KastetGame
     /// Istaka yuvaları (2 sıra × 15). Değer taş kimliği; boş yuva nil.
     var slots: [Int?]
-    /// Seçili taş (ıstakada ya da masada).
-    var selected: Int?
     /// Kullanıcıya gösterilen son uyarı.
     var message: String?
     /// Önceki ellerin toplam puanları.
@@ -149,7 +147,6 @@ final class GameModel {
         handNumber = state.handNumber
         if newHand {
             slots = Array(repeating: nil, count: slots.count)
-            selected = nil
             message = nil
             prepareHand()
             if isMyTurn { emit([.myTurn]) }
@@ -512,10 +509,6 @@ final class GameModel {
         emit([.placed])
     }
 
-    func toggleSelection(_ id: Int) {
-        selected = selected == id ? nil : id
-    }
-
     /// Bu turda elden konmuş taş mı (ıstakaya geri alınabilir)?
     func isPlacedThisTurn(_ id: Int) -> Bool { placedFromHand[id] != nil }
 
@@ -555,7 +548,6 @@ final class GameModel {
         let slot = slots.firstIndex(of: id)
         placedFromHand[id] = slot
         if let slot { slots[slot] = nil }
-        if selected == id { selected = nil }
     }
 
     private func newDraftID() -> Int {
@@ -639,7 +631,6 @@ final class GameModel {
         for tile in rackTiles where !placed.contains(tile.id) {
             if let free = slots.lastIndex(where: { $0 == nil }) { slots[free] = tile.id }
         }
-        if let selected, !ids.contains(selected) { self.selected = nil }
     }
 
     // MARK: - El akışı
@@ -699,7 +690,6 @@ final class GameModel {
         dealer = (dealer + 1) % 4
         game = KastetGame(deal: Deal.make(dealer: dealer, using: &rng))
         slots = Array(repeating: nil, count: slots.count)
-        selected = nil
         message = nil
         startHand()
     }
