@@ -12,6 +12,8 @@ struct OnlineView: View {
     @State private var model: GameModel?
     @State private var code = ""
     @State private var handCount = GameOptions.current().handCount
+    /// Bekleme odasında masadan çıkarılması onay bekleyen oyuncu (koltuk, ad).
+    @State private var kickCandidate: (seat: Int, name: String)?
     @State private var nameDraft = ""
     @State private var editsProfile = false
     @State private var joinsByCode = false
@@ -1020,6 +1022,13 @@ struct OnlineView: View {
                                     }
                                     .accessibilityLabel("\(seatName) botunu kaldır")
                                 }
+                            } else if isHost, index != lobby.hostSeat {
+                                Spacer(minLength: 0)
+                                Button { kickCandidate = (index, seatName) } label: {
+                                    Image(systemName: "person.crop.circle.badge.xmark")
+                                        .font(.system(size: 18)).foregroundStyle(Theme.muted)
+                                }
+                                .accessibilityLabel("\(seatName) oyuncusunu masadan çıkar")
                             }
                         } else {
                             Image(systemName: "person.crop.circle.dashed").font(.system(size: 20)).foregroundStyle(Theme.muted)
@@ -1063,6 +1072,17 @@ struct OnlineView: View {
         }
         .padding(18)
         .woodPanel(cornerRadius: 16)
+        .confirmationDialog("\(kickCandidate?.name ?? "Oyuncu") masadan çıkarılsın mı?",
+                            isPresented: Binding(get: { kickCandidate != nil }, set: { if !$0 { kickCandidate = nil } }),
+                            titleVisibility: .visible) {
+            Button("Masadan çıkar", role: .destructive) {
+                if let kickCandidate { session.send(.kick(seat: kickCandidate.seat)) }
+                kickCandidate = nil
+            }
+            Button("Vazgeç", role: .cancel) { kickCandidate = nil }
+        } message: {
+            Text("Bu masaya yeniden katılamaz.")
+        }
     }
 
     /// El sayısı: − / + ile 1'er 1'er (en az 1, en çok 10).

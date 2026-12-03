@@ -34,6 +34,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case addBot(seat: Int)
     /// Masa sahibi bekleme odasındaki bir botu kaldırır; koltuk arkadaş için boşalır.
     case removeBot(seat: Int)
+    /// Masa sahibi bekleme odasındaki bir oyuncuyu masadan çıkarır; o oyuncu bu masaya yeniden katılamaz.
+    case kick(seat: Int)
     /// Sıra bendeyken çiple ek süre al (`TurnTime`).
     case extendTurn
 }

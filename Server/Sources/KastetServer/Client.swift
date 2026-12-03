@@ -79,6 +79,10 @@ actor Client {
                 send(.failure("Bu kodla bir masa bulunamadı."))
                 return
             }
+            guard await !found.isKicked(account) else {
+                send(.failure("Masa sahibi seni bu masadan çıkardı."))
+                return
+            }
             await sit(at: found, as: profile)
         case .quickMatch:
             guard room == nil, let player = await player(account), let id = player.id else { return }
@@ -112,6 +116,9 @@ actor Client {
                 // Tur bu arada bitti: çip geri.
                 _ = try? await ledger.charge(payer, -TurnTime.cost)
             }
+        case let .kick(target):
+            guard let room, let seat else { return }
+            await room.kick(seat: target, by: seat)
         case .leave:
             await services.matchmaker.leave(self)
             guard let room, let seat else { return }

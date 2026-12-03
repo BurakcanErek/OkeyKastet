@@ -226,6 +226,25 @@ actor Room {
         }
     }
 
+    /// Masa sahibinin bekleme odasından çıkardığı oyuncular; bu masaya yeniden katılamazlar.
+    private var kicked: Set<UUID> = []
+
+    func isKicked(_ player: UUID) -> Bool { kicked.contains(player) }
+
+    /// Masa sahibi bekleme odasındaki bir oyuncuyu çıkarır.
+    func kick(seat target: Int, by seat: Int) async {
+        guard seat == hostSeat, target != hostSeat, game == nil, !isRanked, seats.indices.contains(target),
+              let removed = seats[target], let player = removed.player else { return }
+        kicked.insert(player)
+        seats[target] = nil
+        lobbyGrace.removeValue(forKey: target)?.cancel()
+        if let client = removed.client {
+            await client.roomClosed()
+            client.send(.failure("Masa sahibi seni masadan çıkardı."))
+        }
+        sendLobby()
+    }
+
     /// Bekleme odasında koltuğa, masadaki adlarla çakışmayan bir bot oturtur.
     private func seatBot(at index: Int) {
         let name = Self.botNames.filter { name in !seats.contains { $0?.name == name } }.first ?? "Bot"
@@ -308,7 +327,7 @@ actor Room {
             changed()
 
         case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .addBot, .removeBot,
-             .extendTurn:
+             .kick, .extendTurn:
             break
         }
     }
