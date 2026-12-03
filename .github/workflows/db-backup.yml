@@ -1,0 +1,57 @@
+# Railway Postgres veritabanının günlük yedeği.
+# Yedek şifrelenip GitHub Actions "artifact" olarak 90 gün saklanır
+# (depo herkese açık olduğu için şifresiz yedek bırakılmaz).
+#
+# Gerekli GitHub secret'ları (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  Railway → Postgres → Variables → DATABASE_PUBLIC_URL
+#   BACKUP_PASSPHRASE    Yedeği açmak için uzun bir parola (bir yere not et!)
+#
+# Geri açmak:
+#   gpg --decrypt kastet-TARİH.dump.gpg > kastet.dump
+#   pg_restore --clean --no-owner -d "$HEDEF_DATABASE_URL" kastet.dump
+name: Veritabanı yedeği
+
+on:
+  schedule:
+    - cron: "0 3 * * *"   # Her gün 03:00 UTC (06:00 Türkiye)
+  workflow_dispatch:      # Actions sekmesinden elle de çalıştırılabilir
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: pg_dump kur
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      - name: Yedek al ve şifrele
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "BACKUP_DATABASE_URL secret'ı eksik"; exit 1; }
+          test -n "$PASSPHRASE" || { echo "BACKUP_PASSPHRASE secret'ı eksik"; exit 1; }
+          FILE="kastet-$(date -u +%Y-%m-%d).dump.gpg"
+          pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                  --passphrase-fd 3 --output "$FILE" 3<<<"$PASSPHRASE"
+          ls -lh "$FILE"
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+
+      - name: Yedeği sakla
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 90
+          if-no-files-found: error
