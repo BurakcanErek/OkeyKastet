@@ -91,9 +91,12 @@ actor Room {
 
     // MARK: - Koltuklar
 
-    /// Boş bir koltuğa oturtur; oyun başladıysa ya da masa doluysa nil. Dönen anahtar yeniden bağlanmak içindir.
+    /// Boş bir koltuğa oturtur; boş koltuk yoksa bekleme odasındaki bir botun yerini alır.
+    /// Oyun başladıysa ya da masa insanlarla doluysa nil. Dönen anahtar yeniden bağlanmak içindir.
     func sit(_ profile: SeatProfile, client: Client) -> (seat: Int, token: String)? {
-        guard game == nil, !isRanked, let index = seats.firstIndex(where: { $0 == nil }) else { return nil }
+        guard game == nil, !isRanked,
+              let index = seats.firstIndex(where: { $0 == nil }) ?? seats.firstIndex(where: { $0?.isHuman == false })
+        else { return nil }
         let token = UUID().uuidString
         seats[index] = Seat(name: profile.name, avatar: profile.avatar, client: client, player: profile.id, token: token,
                             card: profile.card)
@@ -214,11 +217,19 @@ actor Room {
 
     func sendLobby() {
         let names = seats.map { $0?.name }
+        let bots = seats.map { $0.map { !$0.isHuman } ?? false }
         for (index, seat) in seats.enumerated() {
             guard let seat, let client = seat.client else { continue }
             client.send(.lobby(OnlineLobby(code: code, seat: index, names: names, hostSeat: hostSeat,
-                                           avatars: seats.map { $0?.avatar ?? 0 }, token: seat.token ?? "")))
+                                           avatars: seats.map { $0?.avatar ?? 0 }, token: seat.token ?? "",
+                                           bots: bots)))
         }
+    }
+
+    /// Bekleme odasında koltuğa, masadaki adlarla çakışmayan bir bot oturtur.
+    private func seatBot(at index: Int) {
+        let name = Self.botNames.filter { name in !seats.contains { $0?.name == name } }.first ?? "Bot"
+        seats[index] = Seat(name: name, avatar: index + 4)
     }
 
     // MARK: - Hamleler
@@ -237,9 +248,9 @@ actor Room {
         switch message {
         case let .start(count):
             guard seat == hostSeat, game == nil, !isRanked else { return }
-            // Arkadaş masası yalnızca dört gerçek oyuncuyla başlar; boş koltuğa bot oturmaz.
+            // Arkadaş masası dört koltuk dolunca başlar; masa sahibi boş koltuklara bot ekleyebilir.
             guard !seats.contains(where: { $0 == nil }) else {
-                seats[seat]?.client?.send(.failure("Oyun dört oyuncu toplanınca başlar."))
+                seats[seat]?.client?.send(.failure("Oyunu başlatmak için boş koltuklara arkadaş bekle ya da bot ekle."))
                 return
             }
             handCount = TableHands.range.contains(count) ? count : TableHands.standard
@@ -249,12 +260,20 @@ actor Room {
             startHand()
 
         case .addBots:
-            // Deneme amaçlı: özel masada boş koltuklara bot oturur (çip ve reyting zaten yok).
+            // Eski uygulamalar: özel masada bütün boş koltuklara bot oturur (çip ve reyting zaten yok).
             guard seat == hostSeat, game == nil, !isRanked else { return }
-            var unused = Self.botNames.filter { name in !seats.contains { $0?.name == name } }
-            for index in seats.indices where seats[index] == nil {
-                seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
-            }
+            for index in seats.indices where seats[index] == nil { seatBot(at: index) }
+            sendLobby()
+
+        case let .addBot(index):
+            guard seat == hostSeat, game == nil, !isRanked, seats.indices.contains(index), seats[index] == nil else { return }
+            seatBot(at: index)
+            sendLobby()
+
+        case let .removeBot(index):
+            guard seat == hostSeat, game == nil, !isRanked, seats.indices.contains(index),
+                  seats[index]?.isHuman == false else { return }
+            seats[index] = nil
             sendLobby()
 
         case .nextHand:
@@ -288,7 +307,8 @@ actor Room {
             self.game = game
             changed()
 
-        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .extendTurn:
+        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .addBot, .removeBot,
+             .extendTurn:
             break
         }
     }

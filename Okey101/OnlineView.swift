@@ -997,6 +997,7 @@ struct OnlineView: View {
             VStack(alignment: .leading, spacing: 8) {
                 sectionTitle("Koltuklar")
                 ForEach(lobby.names.indices, id: \.self) { index in
+                    let isBot = lobby.bots.map { index < $0.count && $0[index] } ?? false
                     HStack(spacing: 8) {
                         if let seatName = lobby.names[index] {
                             Avatar(name: seatName, size: 24, style: lobby.avatars[index])
@@ -1005,11 +1006,42 @@ struct OnlineView: View {
                             if index == lobby.hostSeat {
                                 Image(systemName: "crown.fill").font(.system(size: 11)).foregroundStyle(Theme.brass)
                             }
+                            if isBot {
+                                Text("BOT")
+                                    .font(.system(size: 9, weight: .heavy, design: .rounded)).tracking(0.6)
+                                    .foregroundStyle(Theme.muted)
+                                    .padding(.horizontal, 5).padding(.vertical, 2)
+                                    .overlay(Capsule().strokeBorder(Theme.muted.opacity(0.6), lineWidth: 1))
+                                Spacer(minLength: 0)
+                                if isHost {
+                                    Button { session.send(.removeBot(seat: index)) } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 17)).foregroundStyle(Theme.muted)
+                                    }
+                                    .accessibilityLabel("\(seatName) botunu kaldır")
+                                }
+                            }
                         } else {
                             Image(systemName: "person.crop.circle.dashed").font(.system(size: 20)).foregroundStyle(Theme.muted)
                             Text("Boş — arkadaşın bekleniyor").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
+                            Spacer(minLength: 0)
+                            if isHost {
+                                Button { session.send(.addBot(seat: index)) } label: {
+                                    Label("Bot", systemImage: "plus")
+                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(Theme.wood)
+                                        .padding(.horizontal, 9).padding(.vertical, 4)
+                                        .background(Capsule().fill(Theme.brass))
+                                }
+                                .accessibilityLabel("Bu koltuğa bot ekle")
+                            }
                         }
                     }
+                    .frame(height: 26)
+                }
+                if isHost, lobby.bots?.contains(true) == true {
+                    Text("Arkadaşın katılırsa bir botun yerine oturur.")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 6)
                 if isHost {
@@ -1021,15 +1053,6 @@ struct OnlineView: View {
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
                     .disabled(missing > 0)
                     .opacity(missing > 0 ? 0.55 : 1)
-                    #if DEBUG
-                    // Yalnızca Xcode'dan derlenen sürümde: tek başına denemek için boş koltuklara bot.
-                    if missing > 0 {
-                        Button { session.send(.addBots) } label: {
-                            Label("Boş yerlere bot ekle (deneme)", systemImage: "cpu")
-                        }
-                        .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 32))
-                    }
-                    #endif
                 } else {
                     Text(missing == 0 ? "Masa sahibinin oyunu başlatması bekleniyor…"
                                       : "Masa dolunca oyun başlayabilir (\(missing) kişi eksik).")

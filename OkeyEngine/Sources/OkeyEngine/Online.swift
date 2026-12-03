@@ -30,6 +30,10 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case react(Int)
     /// Deneme: masa sahibi boş koltuklara bot oturtur (yalnızca özel masada, oyun başlamadan).
     case addBots
+    /// Masa sahibi bekleme odasında boş bir koltuğa bot oturtur (yalnızca özel masada).
+    case addBot(seat: Int)
+    /// Masa sahibi bekleme odasındaki bir botu kaldırır; koltuk arkadaş için boşalır.
+    case removeBot(seat: Int)
     /// Sıra bendeyken çiple ek süre al (`TurnTime`).
     case extendTurn
 }
@@ -461,10 +465,13 @@ public struct OnlineLobby: Codable, Sendable, Equatable {
     public var avatars: [Int]
     /// Bu oyuncunun gizli anahtarı: bağlantı koparsa `rejoin` ile aynı koltuğa dönmek için.
     public var token: String
+    /// Koltukta bot mu oturuyor (eski sunucularda yok).
+    public var bots: [Bool]?
 
     public init(code: String, seat: Int, names: [String?], hostSeat: Int, avatars: [Int] = [0, 0, 0, 0],
-                token: String = "") {
+                token: String = "", bots: [Bool]? = nil) {
         self.avatars = avatars
+        self.bots = bots
         self.code = code
         self.seat = seat
         self.names = names
