@@ -24,7 +24,7 @@ NASIL OYNANIR
 • Seri (aynı renk, art arda), grup (aynı sayı, farklı renk) ve 26 seri açıldıktan sonra çift.
 • Yerdeki siyah 5-6-7-8'den 5'i alıp kendi kırmızı ve mavi 5'inle grup kur; hamleni bitirdiğinde masadaki her per geçerli olsun yeter.
 • Elini ilk bitiren −50 yazar, ötekiler elinde kalanı yazar. Eller sonunda en düşük toplam kazanır.
-• Oyunun içinde resimli kural rehberi var.
+• Bütün kurallar oyunun içindeki kural rehberinde.
 
 ÇEVRİMDIŞI
 • İnternet ve hesap gerekmeden botlara karşı oyna.
