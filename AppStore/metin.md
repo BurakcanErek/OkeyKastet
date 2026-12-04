@@ -1,0 +1,58 @@
+# App Store sayfa metinleri (Türkçe)
+
+Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → 1.0 sürümü sayfasına girilir.
+
+## Ad (30)
+Okey Kastet
+
+## Alt başlık (30)
+Taşları aç, masayı yeniden kur
+
+Alternatif: Arkadaşlarınla çevrimiçi okey
+
+## Tanıtım metni (170) — sürüm göndermeden de değiştirilebilir
+Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri bozmadan masayı yeniden düzenle, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
+
+## Anahtar kelimeler (100, virgülle, boşluksuz)
+okey,101,taş,ıstaka,isteka,masa oyunu,çevrimiçi,arkadaş,per,seri,çift,bot,türk,klasik,çok oyunculu
+
+## Açıklama (4000)
+Okey Kastet, bildiğin okey taşlarıyla oynanan, tamamen yeni bir oyun. Taş atmak yok: sıran geldiğinde ya yere per açar ya da ortadan taş çekersin. Asıl ustalık masada. Yere açılan bütün taşlar herkesin; perleri bozmadan yerdeki taşları yeniden düzenleyip elindeki taşlara yer açabilirsin.
+
+NASIL OYNANIR
+• 106 taş, herkese 14'er taş. Gösterge okeyi belirler.
+• Seri (aynı renk, art arda), grup (aynı sayı, farklı renk) ve 26 seri açıldıktan sonra çift.
+• Yerdeki siyah 5-6-7-8'den 5'i alıp kendi kırmızı ve mavi 5'inle grup kur; hamleni bitirdiğinde masadaki her per geçerli olsun yeter.
+• Elini ilk bitiren −50 yazar, ötekiler elinde kalanı yazar. Eller sonunda en düşük toplam kazanır.
+• Oyunun içinde resimli kural rehberi var.
+
+ÇEVRİMDIŞI
+• İnternet ve hesap gerekmeden botlara karşı oyna.
+• Kolay, orta ve zor bot seviyeleri.
+• İpucu, tek dokunuşla seri ve çift dizme, skor tablosu.
+
+ÇEVRİMİÇİ
+• Hızlı maç: gerçek oyuncularla eşleş, çip koy, kazan. Bekleyen yoksa masa botlarla başlar.
+• Arkadaş masası: 4 harfli kodla arkadaşlarını davet et, boş koltuklara bot oturt, el sayısını sen seç.
+• Reyting ve 1–10 arası seviyeler, genel sıralama.
+• Arkadaş listesi, davetler ve mesajlaşma.
+• Masada tepkiler, her gün hediye çip ve şans çarkı.
+• Mağazada farklı ıstaka görünümleri.
+• Apple ile giriş ya da hesap açmadan misafir olarak oyna.
+
+ADİL VE GÜVENLİ
+• Taşları sunucu dağıtır, hamleleri sunucu denetler.
+• Kaba sözler süzülür; oyuncuları şikayet edebilir ve engelleyebilirsin.
+• Reklam yok, takip yok.
+
+Çipler yalnızca oyun içinde kullanılır; paraya çevrilemez, başkasına aktarılamaz ve gerçek bir değeri yoktur.
+
+## Bu sürümdeki yenilikler (ilk sürümde istenmez)
+—
+
+## Diğer alanlar
+- Destek adresi: https://okeykastet.up.railway.app/destek
+- Gizlilik politikası: https://okeykastet.up.railway.app/gizlilik
+- Kategori: Oyunlar → Masa Oyunu (ikincil: Kart)
+- Telif hakkı: 2026 Burak Can Erek
+- İnceleme notu: YAYIN.md → "İnceleme notu"

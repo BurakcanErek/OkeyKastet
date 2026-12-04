@@ -26,10 +26,10 @@ Apple kök sertifikalarını kalıba indirir).
 4. **Settings → Networking → Generate Domain** → adı `okeykastet` yap. Uygulamadaki adres
    `OnlineSession.productionAddress` (`wss://okeykastet.up.railway.app/ws`); başka ad alınırsa orayı da değiştir.
 5. Deneme: `https://okeykastet.up.railway.app/health` → `ok`, `/gizlilik` açılmalı.
-6. Hesap ayarlarında **Usage limit** koy (ör. 10 $). 5 $'lık Hobby kullanım hakkı hesaptaki tüm projelerle ortak.
+6. Hesap ayarlarında **Usage limit**: e-posta uyarısı 5 $, sert limit 10 $ (sert limitte servisler durur).
 
-Yedek: Postgres günlük `pg_dump` ile Railway dışına alınmalı. Sunucu taşınabilir (Docker + `DATABASE_URL`);
-Railway yetmezse ilk seçenek Hetzner VPS. App Store'a göndermeden önce alan adı alınıp uygulama ona bağlanmalı.
+Yedek: `.github/workflows/db-backup.yml` her gün 03:00 UTC'de şifreli `pg_dump` alır (Actions → çalıştırma → Artifacts, 90 gün). Postgres'te TCP Proxy açık olmalı; secret `BACKUP_DATABASE_URL` = `DATABASE_PUBLIC_URL`. Sunucu taşınabilir (Docker + `DATABASE_URL`);
+Railway yetmezse ilk seçenek Hetzner VPS. Alan adı alınmadı: uygulama `okeykastet.up.railway.app` adresine bağlı, sunucu taşınırsa uygulama da güncellenmeli.
 
 ### Apple anahtarı (.p8) nasıl alınır
 1. developer.apple.com → Certificates, Identifiers & Profiles → **Keys** → **+**
@@ -76,9 +76,15 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
 ## App Store Connect
 
 - **Gizlilik politikası adresi:** `https://okeykastet.up.railway.app/gizlilik`
+- **Destek adresi (Support URL):** `https://okeykastet.up.railway.app/destek`
 - **Hesap silme:** Çevrimiçi → profil kartı → Hesabımı sil (Kural 5.1.1(v)).
-- **İnceleme notu:** "Çevrimiçi bölümünde *Misafir olarak devam et* ile giriş yapmadan deneyebilirsiniz. Hızlı maç
-  için 4 gerçek oyuncu gerekir; özel masa da 4 kişiyle başlar. Çevrimdışı mod botlara karşıdır."
+- **İnceleme notu** (App Review Information → Notes; inceleyen tek başına deneyebilsin diye):
+  > Offline mode (Çevrimdışı) is played against bots and needs no account.
+  > Online: tap "Misafir olarak devam et" (Continue as guest) to play without signing in. New accounts start with chips.
+  > Quick match (Hızlı maç): if no other players are waiting, the table starts with bots after 10 seconds, so the full
+  > game can be tested alone. With only bots it is a practice game (no chips or rating change).
+  > Private table (Arkadaş masası): the host can add bots to empty seats and start.
+  > Chips are virtual, cannot be cashed out or transferred, and have no real-world value.
 - **Şifreleme (Export Compliance):** yalnızca HTTPS/WSS → standart şifreleme, muaf. Info'ya
   `ITSAppUsesNonExemptEncryption = NO` eklenebilir.
 
