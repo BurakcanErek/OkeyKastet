@@ -19,8 +19,11 @@ struct ScaledCanvas<Content: View>: View {
         }
     }
 
+    /// iPad'de tuval iPhone'dakinden daha uzun kalır; ekranlar boş alanı buna göre dağıtabilir.
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     static func scale(for size: CGSize) -> CGFloat {
-        guard UIDevice.current.userInterfaceIdiom == .pad, size.width > 0, size.height > 0 else { return 1 }
+        guard isPad, size.width > 0, size.height > 0 else { return 1 }
         // Genişlik ölçüyü belirler; yükseklik iPad'de zaten fazla. Küçültme yok.
         let scale = min(size.width / designSize.width, size.height / designSize.height)
         return max(1, (scale * 100).rounded(.down) / 100)

@@ -371,7 +371,8 @@ struct OnlineView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        // iPad'de tuval uzun; kartlar üste yığılıp altta boşluk kalmasın diye ortalanır.
+        .frame(maxHeight: .infinity, alignment: ScaledCanvas<EmptyView>.isPad ? .center : .top)
     }
 
     private func profileCard(_ profile: PlayerProfile) -> some View {
@@ -609,6 +610,16 @@ struct OnlineView: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(.black.opacity(0.25)))
             }
+            if let shopKind, ScaledCanvas<EmptyView>.isPad {
+                // iPad'de sayfa uzun: kartlar yana kaymak yerine alt alta dizilir, alttaki boşluk dolar.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 196, maximum: 196), spacing: 12)],
+                          alignment: .center, spacing: 12) {
+                    ForEach(Shop.items(shopKind)) { item in
+                        shopCard(item, profile)
+                    }
+                }
+                .padding(.top, 2)
+            } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     if let shopKind {
@@ -624,6 +635,7 @@ struct OnlineView: View {
                 .padding(.top, shopKind == nil ? 9 : 2).padding(.bottom, 2).padding(.horizontal, shopKind == nil ? 4 : 0)
             }
             .id(shopKind)
+            }
             if shopKind == nil, chipShop.loadFailed {
                 HStack(spacing: 10) {
                     Label("Mağaza şu an yüklenemedi.", systemImage: "exclamationmark.triangle.fill")
