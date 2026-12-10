@@ -59,7 +59,7 @@ final class GameModel {
     var isOnline: Bool { online != nil }
     /// Çevrimiçinde oyuncuların avatarları (yerelde nil: baş harf krem zeminde).
     var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
-    /// Hızlı maç (bahisli, reytingli) mı?
+    /// Hızlı maç (ödüllü, reytingli) mı?
     var isRanked: Bool { onlineState?.isRanked ?? false }
     /// Bu turda daha kaç kez ek süre alınabilir.
     var extensionsLeft: Int { onlineState?.extensionsLeft ?? 0 }

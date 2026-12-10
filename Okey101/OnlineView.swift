@@ -2,7 +2,7 @@ import AuthenticationServices
 import SwiftUI
 
 /// Çevrimiçi oyun: önce giriş (Apple ya da misafir), sonra profil ekranı — çip, reyting, avatar.
-/// Buradan arkadaşlarla özel masa kurulur ya da koda katılınır; altta hızlı maç (4 gerçek oyuncu, bahisli).
+/// Buradan arkadaşlarla özel masa kurulur ya da koda katılınır; altta hızlı maç (4 gerçek oyuncu, ücretsiz, ödüllü).
 /// Oyun başlayınca aynı masa ekranında oynanır, masadan kalkınca profile dönülür.
 struct OnlineView: View {
     let onExit: () -> Void
@@ -20,7 +20,6 @@ struct OnlineView: View {
     @State private var page = Page.home
     /// Açık yazışma.
     @State private var chatWith: FriendInfo?
-    @State private var showsWheel = false
     /// Kapatılan masa çağrıları.
     @State private var dismissedInvites: Set<String> = []
 
@@ -58,12 +57,6 @@ struct OnlineView: View {
                 if case let .matching(players, botsAt) = session.phase {
                     MatchingPanel(players: players, botsAt: botsAt) { session.cancelMatch() }
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-                if showsWheel {
-                    LuckyWheelPanel(account: account) {
-                        withAnimation(.snappy(duration: 0.25)) { showsWheel = false }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 if let friend = chatWith {
                     ChatView(account: account, friend: friend) {
@@ -220,39 +213,8 @@ struct OnlineView: View {
             Spacer()
             Text(page.title).font(Theme.display(22)).foregroundStyle(Theme.brass)
             Spacer()
-            Group {
-                if account.isSignedIn, page == .home, session.phase == .idle || failure != nil {
-                    wheelButton
-                }
-            }
-            .frame(width: 110, alignment: .trailing)
+            Color.clear.frame(width: 110, height: 32)
         }
-    }
-
-    /// Şans çarkı: çevrilebiliyorsa üstünde nokta yanar.
-    private var wheelButton: some View {
-        let ready = account.profile?.spinAvailable == true
-        return Button { withAnimation(.snappy(duration: 0.25)) { showsWheel = true } } label: {
-            Label("Çark", systemImage: "gift.fill")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(ready ? Theme.wood : Theme.brass)
-                .padding(.horizontal, 12).frame(height: 32)
-                .background {
-                    if ready {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom], startPoint: .top, endPoint: .bottom))
-                    }
-                }
-                .woodPanel(cornerRadius: 10)
-                .overlay(alignment: .topTrailing) {
-                    if ready {
-                        Circle().fill(Color(hex: 0xE0574A)).frame(width: 10, height: 10)
-                            .overlay(Circle().strokeBorder(Theme.wood, lineWidth: 1.5))
-                            .offset(x: 3, y: -3)
-                    }
-                }
-        }
-        .accessibilityLabel(ready ? "Şans çarkı: bugün çevirebilirsin" : "Şans çarkı")
     }
 
     // MARK: Alt sekmeler
@@ -541,8 +503,7 @@ struct OnlineView: View {
     }
 
     private func quickMatchButton(_ profile: PlayerProfile) -> some View {
-        let canPlay = profile.chips >= Chips.stake
-        return Button { session.quickMatch() } label: {
+        Button { session.quickMatch() } label: {
             HStack(spacing: 14) {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 22, weight: .heavy))
@@ -550,25 +511,15 @@ struct OnlineView: View {
                     .background(Circle().fill(.black.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hızlı maç").font(Theme.display(24))
-                    Text(canPlay
-                         ? "4 oyuncu · \(Chips.quickHands) el · kazanan çipleri alır"
-                         : "En az \(Chips.stake) çip gerekir")
+                    Text("4 oyuncu · \(Chips.quickHands) el · ücretsiz · ilk ikiye ödül çipi")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .opacity(0.75)
                 }
                 Spacer()
-                HStack(spacing: 4) {
-                    ChipIcon(size: 18)
-                    Text("\(Chips.stake)").font(.system(size: 17, weight: .heavy, design: .rounded))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Capsule().fill(.black.opacity(0.12)))
             }
             .padding(.horizontal, 8)
         }
         .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 84))
-        .disabled(!canPlay)
-        .opacity(canPlay ? 1 : 0.6)
     }
 
     // MARK: Mağaza
@@ -1208,7 +1159,7 @@ private struct MatchingPanel: View {
                             .monospacedDigit()
                             .contentTransition(.numericText(countsDown: true))
                     }
-                    Text(players > 1 ? "Botlar çip ve reyting almaz; bahis gerçek oyuncular arasında"
+                    Text(players > 1 ? "Botlar ödül ve reyting almaz; sıralama gerçek oyuncular arasında"
                                      : "Tek başına: alıştırma maçı, çip ve reyting işlenmez")
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)

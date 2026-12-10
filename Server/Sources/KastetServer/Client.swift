@@ -86,10 +86,6 @@ actor Client {
             await sit(at: found, as: profile)
         case .quickMatch:
             guard room == nil, let player = await player(account), let id = player.id else { return }
-            guard player.chips >= Chips.stake else {
-                send(.failure("Hızlı maç için en az \(Chips.stake) çip gerekir. Günlük hediyeni almayı unutma."))
-                return
-            }
             await services.matchmaker.join(SeatProfile(id: id, name: player.name, avatar: player.avatar, card: player.card),
                                            client: self)
         case .cancelMatch:

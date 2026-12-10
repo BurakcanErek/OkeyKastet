@@ -1,7 +1,7 @@
 import Foundation
 import OkeyEngine
 
-/// Hızlı maç sırası. Dört kişi toplanınca bahisler alınır ve masa başlar. Sıranın başındaki oyuncu
+/// Hızlı maç sırası. Dört kişi toplanınca masa başlar. Sıranın başındaki oyuncu
 /// `Chips.quickFillSeconds` bekleyince masa sıradakilerle kurulur, eksik koltuklara bot oturur.
 actor Matchmaker {
     private struct Waiting {
@@ -82,24 +82,13 @@ actor Matchmaker {
         }
     }
 
-    /// Bahisleri alıp masayı kurar (dörtten azsa eksik koltuklara bot oturur). Tek oyuncu alıştırma oynar.
+    /// Masayı kurar (dörtten azsa eksik koltuklara bot oturur). Tek oyuncu alıştırma oynar.
     private func start(_ group: [Waiting]) async {
-        let staked = group.count > 1
-        if staked {
-            let short = (try? await ledger.chargeStakes(group.map(\.profile.id))) ?? group.map(\.profile.id)
-            guard short.isEmpty else {
-                // Çipi yetmeyenler sıradan çıkar, ötekiler sıranın başına döner.
-                for waiting in group where short.contains(waiting.profile.id) {
-                    waiting.client.send(.failure("Hızlı maç için en az \(Chips.stake) çip gerekir."))
-                }
-                queue.insert(contentsOf: group.filter { !short.contains($0.profile.id) }, at: 0)
-                return
-            }
-        }
+        let rated = group.count > 1
         let room = await rooms.create(ranked: true)
         for (seat, waiting) in group.enumerated() {
             await waiting.client.entered(room, seat: seat)
         }
-        _ = await room.startRanked(group.map { ($0.profile, $0.client) }, staked: staked)
+        _ = await room.startRanked(group.map { ($0.profile, $0.client) }, rated: rated)
     }
 }

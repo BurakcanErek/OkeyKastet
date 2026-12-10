@@ -84,7 +84,9 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
   > Quick match (Hızlı maç): if no other players are waiting, the table starts with bots after 10 seconds, so the full
   > game can be tested alone. With only bots it is a practice game (no chips or rating change).
   > Private table (Arkadaş masası): the host can add bots to empty seats and start.
-  > Chips are virtual, cannot be cashed out or transferred, and have no real-world value.
+  > Quick match is free to enter: no chips are wagered or lost. The top two players receive a fixed chip reward.
+  > Chips are only spent on cosmetic racks and extra turn time. They are virtual, cannot be cashed out or
+  > transferred, and have no real-world value. There is no betting and no chance-based reward in the app.
 - **Şifreleme (Export Compliance):** yalnızca HTTPS/WSS → standart şifreleme, muaf. Info'ya
   `ITSAppUsesNonExemptEncryption = NO` eklenebilir.
 
@@ -97,5 +99,7 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
   - **Kullanıcı içeriği → Diğer kullanıcı içeriği** (arkadaş sohbeti mesajları, şikayet edilen mesajlar)
   - **Satın almalar → Satın alma geçmişi** (çip paketleri; işlem numarası tekrar sayılmasın diye saklanır)
 - Toplanmayanlar: e-posta, konum, kişiler, reklam verisi, tanılama, analiz.
-- **Yaş derecelendirmesi:** çipler gerçek parayla alınabildiği ve masada bahis olarak oynandığı için ankette
-  *Simüle kumar* "Sık/yoğun" işaretlenmeli; uygulama 17+ (yeni sistemde 18+) olur. Çipler paraya çevrilemez.
+- **Yaş derecelendirmesi:** *Simüle kumar* "Yok". Bireysel geliştirici hesabı simüle kumarlı uygulama
+  yayınlayamaz (1.0 bu yüzden 2.3.6 ile durduruldu). Bu yüzden hızlı maçta bahis yok (giriş ücretsiz, ilk ikiye
+  sabit ödül), şans çarkı kaldırıldı. Çip ile bahis ya da şansa dayalı ödül eklenirse derecelendirme değişir ve
+  şirket (organization) hesabı gerekir.

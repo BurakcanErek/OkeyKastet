@@ -32,11 +32,11 @@ NASIL OYNANIR
 • İpucu, tek dokunuşla seri ve çift dizme, skor tablosu.
 
 ÇEVRİMİÇİ
-• Hızlı maç: gerçek oyuncularla eşleş, çip koy, kazan. Bekleyen yoksa masa botlarla başlar.
+• Hızlı maç: gerçek oyuncularla ücretsiz eşleş, reytingini yükselt, ilk ikiye çip ödülü. Bekleyen yoksa masa botlarla başlar.
 • Arkadaş masası: 4 harfli kodla arkadaşlarını davet et, boş koltuklara bot oturt, el sayısını sen seç.
 • Reyting ve 1–10 arası seviyeler, genel sıralama.
 • Arkadaş listesi, davetler ve mesajlaşma.
-• Masada tepkiler, her gün hediye çip ve şans çarkı.
+• Masada tepkiler ve her gün hediye çip.
 • Mağazada farklı ıstaka görünümleri.
 • Apple ile giriş ya da hesap açmadan misafir olarak oyna.
 

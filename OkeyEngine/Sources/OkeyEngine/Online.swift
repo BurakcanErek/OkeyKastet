@@ -10,7 +10,7 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case create
     /// Davet koduyla masaya katıl.
     case join(code: String)
-    /// Hızlı maç sırasına gir: 4 gerçek oyuncu toplanınca masa bahisle başlar.
+    /// Hızlı maç sırasına gir: 4 gerçek oyuncu toplanınca (ya da süre dolunca botlarla) masa başlar.
     case quickMatch
     /// Hızlı maç sırasından çık.
     case cancelMatch
@@ -86,50 +86,6 @@ public enum Level {
     }
 }
 
-/// Günlük ücretsiz şans çarkı: dilimler (çarkta görünen sırayla) ve ağırlıkları. Sonucu sunucu seçer.
-/// Ortalama kazanç çevirme başına yaklaşık 245 çip; en büyük ödül 1000 çip (%2).
-public enum LuckyWheel {
-    public struct Slice: Sendable, Equatable {
-        public let chips: Int
-        /// Yüzde olarak olasılık (toplam 100).
-        public let weight: Int
-    }
-
-    public static let slices: [Slice] = [
-        Slice(chips: 100, weight: 13),
-        Slice(chips: 50, weight: 20),
-        Slice(chips: 300, weight: 15),
-        Slice(chips: 100, weight: 12),
-        Slice(chips: 500, weight: 12),
-        Slice(chips: 200, weight: 20),
-        Slice(chips: 1000, weight: 2),
-        Slice(chips: 750, weight: 6),
-    ]
-
-    /// Ağırlığa göre dilim seçer.
-    public static func pick<R: RandomNumberGenerator>(using rng: inout R) -> Int {
-        var roll = Int.random(in: 0..<slices.reduce(0) { $0 + $1.weight }, using: &rng)
-        for (index, slice) in slices.enumerated() {
-            if roll < slice.weight { return index }
-            roll -= slice.weight
-        }
-        return 0
-    }
-}
-
-/// `POST /me/spin` yanıtı: hangi dilim, kaç çip, güncel profil.
-public struct SpinResult: Codable, Sendable, Equatable {
-    public var slice: Int
-    public var chips: Int
-    public var profile: PlayerProfile
-
-    public init(slice: Int, chips: Int, profile: PlayerProfile) {
-        self.slice = slice
-        self.chips = chips
-        self.profile = profile
-    }
-}
-
 /// Arkadaş masasında masa sahibinin seçebileceği el sayısı.
 public enum TableHands {
     public static let range = 1...10
@@ -186,8 +142,6 @@ public struct PublicProfile: Codable, Sendable, Equatable {
 public struct PlayerProfile: Codable, Sendable, Equatable {
     /// Hesap kimliği (UUID metni); App Store satın alımlarında hesabı göstermek için (`appAccountToken`).
     public var id: String?
-    /// Bugünün şans çarkı çevrilebilir mi?
-    public var spinAvailable: Bool
     public var name: String
     /// `AvatarStyle` sırası (renk).
     public var avatar: Int
@@ -205,9 +159,7 @@ public struct PlayerProfile: Codable, Sendable, Equatable {
     public var equipped: [String: Int]
 
     public init(name: String, avatar: Int, chips: Int, rating: Int, games: Int, wins: Int,
-                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:], id: String? = nil,
-                spinAvailable: Bool = false) {
-        self.spinAvailable = spinAvailable
+                dailyAvailable: Bool, isGuest: Bool, owned: [String] = [], equipped: [String: Int] = [:], id: String? = nil) {
         self.id = id
         self.owned = owned
         self.equipped = equipped
@@ -237,23 +189,22 @@ public enum Chips {
     /// Yeni hesabın başlangıç çipi.
     public static let starting = 1000
     /// Günlük hediye.
-    public static let daily = 500
-    /// Hızlı maça giriş bahsi; özel masada çip oynanmaz.
-    public static let stake = 100
+    public static let daily = 750
     /// Hızlı maçın el sayısı.
     public static let quickHands = 1
-    /// Ortadaki bahsin (4 × bahis) sıraya göre dağılımı: 1. 250, 2. 150, 3. ve 4. 0.
-    public static let payouts = [250, 150, 0, 0]
+    /// Hızlı maç ödülü (sıraya göre, 4 gerçek oyuncu): 1. 150, 2. 50. Kimseden çip alınmaz, kimse çip kaybetmez;
+    /// özel masada çip verilmez.
+    public static let rewards = [150, 50, 0, 0]
     /// Hızlı maçta sıradaki ilk oyuncu bu kadar bekleyince eksik koltuklara bot oturur.
     public static let quickFillSeconds = 10
 
-    /// Botlu hızlı maçta ortadaki bahsin (gerçek oyuncu × bahis) gerçek oyuncular arasındaki sıraya göre
-    /// dağılımı. Botlar çip ödemez, almaz; tek gerçek oyuncu varsa maç alıştırmadır (bahis yok).
-    public static func payouts(forHumans humans: Int) -> [Int] {
+    /// Botlu hızlı maçta gerçek oyuncular arasındaki sıraya göre ödül. Botlar ödül almaz;
+    /// tek gerçek oyuncu varsa maç alıştırmadır (ödül ve reyting yok).
+    public static func rewards(forHumans humans: Int) -> [Int] {
         switch humans {
-        case 4...: Chips.payouts
-        case 3: [200, 100, 0]
-        case 2: [200, 0]
+        case 4...: Chips.rewards
+        case 3: [100, 50, 0]
+        case 2: [100, 0]
         default: [0]
         }
     }
@@ -438,7 +389,7 @@ public enum Shop {
 }
 
 public struct MatchResult: Codable, Sendable, Equatable {
-    /// Bahis düşüldükten sonraki net çip değişimi.
+    /// Maçta kazanılan çip (ödül; hiç eksi olmaz).
     public var chips: Int
     public var rating: Int
     /// Sıra (gerçek oyuncular arasında, 1-4).
@@ -494,7 +445,7 @@ public struct OnlineState: Codable, Sendable {
     public var handCount: Int
     /// Döndürülmüş sırayla avatarlar.
     public var avatars: [Int]
-    /// Hızlı maç (bahisli, reytingli) mı?
+    /// Hızlı maç (ödüllü, reytingli) mı?
     public var isRanked: Bool
     /// Bu oyuncunun koltuk anahtarı (yeniden bağlanmak için; hızlı maçta bekleme odası olmadığından burada da gelir).
     public var seatToken: String

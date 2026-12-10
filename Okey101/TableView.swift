@@ -619,7 +619,7 @@ private struct NewMeldZone: View {
 
 /// Çevrimiçi masadan çıkmadan önce sorulan, masaya uygun ahşap panel.
 private struct ExitConfirm: View {
-    /// Hızlı maç: çıkan sonuncu sayılır, giriş çipi geri gelmez.
+    /// Hızlı maç: çıkan sonuncu sayılır, ödül alamaz.
     let ranked: Bool
     let onExit: () -> Void
     let onCancel: () -> Void
@@ -638,7 +638,7 @@ private struct ExitConfirm: View {
                     .font(Theme.display(22))
                     .foregroundStyle(Theme.brassLight)
                 Text(ranked
-                     ? "Yerine bot oynar ve sonuncu sayılırsın; giriş çipin geri gelmez."
+                     ? "Yerine bot oynar ve sonuncu sayılırsın; ödül alamazsın."
                      : "Yerine bot oynar; bu oyuna geri dönemezsin.")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.muted)
