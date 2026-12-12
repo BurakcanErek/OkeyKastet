@@ -9,3 +9,6 @@ build/
 *.dSYM
 *.dSYM.zip
 .railway/node_modules/
+
+# App Store ekran görüntüleri (yerelde tutulur)
+AppStore/ekran/**/*.png
