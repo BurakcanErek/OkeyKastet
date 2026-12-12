@@ -23,6 +23,9 @@ actor Matchmaker {
         self.ledger = ledger
     }
 
+    /// Sırada bekleyen oyuncu sayısı (yönetici sayfası).
+    var waitingCount: Int { queue.count }
+
     func join(_ profile: SeatProfile, client: Client) async {
         // Aynı hesap başka bir bağlantıdan sıradaysa yerini bu bağlantı alır.
         queue.removeAll { $0.profile.id == profile.id || $0.client === client }

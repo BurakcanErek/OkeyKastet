@@ -18,6 +18,11 @@ struct Ledger: Sendable {
         let forfeited: Bool
     }
 
+    /// Başlayan maçı istatistik için kaydeder (hata olursa oyunu etkilemez).
+    func logMatch(kind: String, humans: Int) async {
+        try? await MatchLog(kind: kind, humans: humans).save(on: database())
+    }
+
     /// Oyuncudan çip alır; yetmezse nil. Dönen: yeni bakiye.
     func charge(_ player: UUID, _ amount: Int) async throws -> Int? {
         try await database().transaction { db in

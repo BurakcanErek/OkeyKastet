@@ -335,6 +335,11 @@ actor Room {
     // MARK: - El akışı
 
     private func startHand() {
+        if handNumber == 1 {
+            let humans = seats.filter { $0?.isHuman == true }.count
+            let kind = isRanked ? "quick" : "private"
+            Task { [ledger] in await ledger.logMatch(kind: kind, humans: humans) }
+        }
         game = KastetGame(deal: Deal.make(dealer: dealer % Deal.playerCount))
         changed()
     }

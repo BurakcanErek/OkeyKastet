@@ -20,6 +20,9 @@ actor Rooms {
         return room
     }
 
+    /// Açık masa sayısı (yönetici sayfası).
+    var count: Int { rooms.count }
+
     func find(_ code: String) -> Room? {
         rooms[code.trimmingCharacters(in: .whitespaces).uppercased()]
     }

@@ -46,7 +46,9 @@ actor Client {
     /// Bağlantıyı dinlemeye başlar.
     nonisolated func attach() {
         socket.onText { [events] _, text in events.yield(.text(text)) }
+        Task { await LiveStats.shared.opened() }
         socket.onClose.whenComplete { [events] _ in
+            Task { await LiveStats.shared.closed() }
             events.yield(.closed)
             events.finish()
         }
@@ -63,6 +65,11 @@ actor Client {
                 return
             }
             account = id
+            // "Bugün oynayan" sayımı için: uygulamayı açtığı an görüldü say (sık yazmamak için 20 sn'de bir).
+            if player.lastSeen.map({ Date.now.timeIntervalSince($0) > 20 }) ?? true {
+                player.lastSeen = .now
+                try? await player.save(on: services.database())
+            }
             return
         }
         guard let account else {

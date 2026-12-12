@@ -26,6 +26,7 @@ app.migrations.add(AddFriends())
 app.migrations.add(CreateMessaging())
 app.migrations.add(AddLastSpin())
 app.migrations.add(AssignNumberNames())
+app.migrations.add(CreateMatchLog())
 try await app.autoMigrate()
 app.jwt.apple.applicationIdentifier = AccountRoutes.bundleID
 await AppleAccount.configure(app)
@@ -40,6 +41,7 @@ try app.register(collection: LegalRoutes())
 try app.register(collection: FriendRoutes(invites: InviteBox()))
 try app.register(collection: MessageRoutes(limiter: MessageLimiter()))
 try app.register(collection: ChipRoutes(sales: ChipSales(logger: app.logger)))
+try app.register(collection: AdminRoutes(services: services))
 app.webSocket("ws") { _, socket in
     Client(socket: socket, services: services).attach()
 }
