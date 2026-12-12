@@ -6,15 +6,15 @@ Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama →
 Okey Kastet
 
 ## Alt başlık (30)
-Taşları aç, masayı yeniden kur
+Arkadaşlarınla online okey
 
-Alternatif: Arkadaşlarınla çevrimiçi okey
+(1.0'da: Taşları aç, masayı yeniden kur — aramada işe yaramadığı için 1.0.1'de değişti.)
 
 ## Tanıtım metni (170) — sürüm göndermeden de değiştirilebilir
 Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri bozmadan masayı yeniden düzenle, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
 
 ## Anahtar kelimeler (100, virgülle, boşluksuz)
-okey,101,taş,ıstaka,isteka,masa oyunu,çevrimiçi,arkadaş,per,seri,çift,bot,türk,klasik,çok oyunculu
+101,yüzbir,rami,taş,ıstaka,isteka,masa,oyunu,çevrimiçi,sohbet,per,seri,çift,türk,dörtlü,çok,oyunculu
 
 ## Açıklama (4000)
 Okey Kastet, bildiğin okey taşlarıyla oynanan, tamamen yeni bir oyun. Taş atmak yok: sıran geldiğinde ya yere per açar ya da ortadan taş çekersin. Asıl ustalık masada. Yere açılan bütün taşlar herkesin; perleri bozmadan yerdeki taşları yeniden düzenleyip elindeki taşlara yer açabilirsin.
@@ -47,8 +47,9 @@ ADİL VE GÜVENLİ
 
 Çipler yalnızca oyun içinde kullanılır; paraya çevrilemez, başkasına aktarılamaz ve gerçek bir değeri yoktur.
 
-## Bu sürümdeki yenilikler (ilk sürümde istenmez)
-—
+## Bu sürümdeki yenilikler (1.0.1)
+• Arkadaş masası davetine uygulama bağlantısı eklendi; kodu paylaştığın arkadaşın uygulamayı tek dokunuşla indirebilir.
+• Küçük iyileştirmeler.
 
 ## Diğer alanlar
 - Destek adresi: https://okeykastet.up.railway.app/destek

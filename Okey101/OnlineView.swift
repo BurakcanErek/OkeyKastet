@@ -945,7 +945,7 @@ struct OnlineView: View {
                     .font(.system(size: 44, weight: .heavy, design: .rounded)).tracking(10)
                     .foregroundStyle(Theme.brassLight)
                     .textSelection(.enabled)
-                ShareLink(item: "Okey Kastet masama gel! Masa kodu: \(lobby.code)") {
+                ShareLink(item: "Okey Kastet masama gel! Masa kodu: \(lobby.code)\nUygulama: https://apps.apple.com/app/id6841455806") {
                     Label("Kodu paylaş", systemImage: "square.and.arrow.up")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.brass)

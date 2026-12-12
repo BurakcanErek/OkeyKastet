@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// Kastet masası: üç bot rakip, ortada ortak perler ve deste, altta oyuncunun ıstakası.
@@ -805,6 +806,14 @@ private struct ScoreOverlay: View {
     let onExit: () -> Void
     let onRestart: (() -> Void)?
     @State private var appeared = false
+    @Environment(\.requestReview) private var requestReview
+
+    /// Oyunu kazandı ya da hızlı maçta ilk ikiye girdi: puan istemek için iyi an.
+    private var happyEnd: Bool {
+        guard model.isGameOver else { return false }
+        if let result = model.matchResult { return result.place <= 2 }
+        return model.leaders.contains(GameModel.human)
+    }
 
     var body: some View {
         ZStack {
@@ -870,6 +879,11 @@ private struct ScoreOverlay: View {
             .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
         }
         .onAppear { appeared = true }
+        .task(id: happyEnd) {
+            guard happyEnd, ReviewGate.shouldAsk() else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            requestReview()
+        }
     }
 
     /// Hızlı maç sonucu: sıra, çip ve reyting değişimi.
@@ -1371,5 +1385,26 @@ private struct RatingTag: View {
         .font(.system(size: 10, weight: .heavy, design: .rounded))
         .foregroundStyle(Theme.brass)
         .accessibilityLabel("Reyting \(rating)")
+    }
+}
+
+// MARK: - Puan isteme
+
+/// Mağaza puanını ancak keyifli bir anda ister: en az ikinci mutlu bitişte ve 90 günde bir.
+/// (Apple ayrıca yılda en fazla 3 kez gösterir.)
+enum ReviewGate {
+    private static let countKey = "review.happyEnds"
+    private static let lastKey = "review.lastAsked"
+
+    static func shouldAsk() -> Bool {
+        let defaults = UserDefaults.standard
+        let count = defaults.integer(forKey: countKey) + 1
+        defaults.set(count, forKey: countKey)
+        guard count >= 2 else { return false }
+        let last = defaults.double(forKey: lastKey)
+        let now = Date().timeIntervalSince1970
+        guard last == 0 || now - last > 90 * 24 * 3600 else { return false }
+        defaults.set(now, forKey: lastKey)
+        return true
     }
 }
