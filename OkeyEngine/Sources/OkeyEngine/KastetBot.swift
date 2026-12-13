@@ -21,7 +21,7 @@ public enum KastetBot {
         let startCount = hand.count
 
         layOwnMelds(&hand, &table, context)
-        // Kolay bot yalnızca zorunluysa işler (çekemeyeceği bir taş varken).
+        // Kolay bot yalnızca kendi perini açamadığında masaya işler.
         if level != .easy || hand.count == startCount { extend(&hand, &table, context) }
         if level == .hard, borrow(&hand, &table, context) { extend(&hand, &table, context) }
 
@@ -35,7 +35,7 @@ public enum KastetBot {
 
         if hand.count < startCount {
             try game.play(table: table, newPairs: newPairs)
-        } else if game.canDraw || (game.pile.isEmpty && !game.hasSimplePlay(player)) {
+        } else if game.canDraw || game.pile.isEmpty {
             try game.draw()
         } else {
             try game.pass()

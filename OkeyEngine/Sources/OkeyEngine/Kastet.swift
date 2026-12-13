@@ -105,14 +105,14 @@ public struct KastetGame: Sendable, Codable {
         return false
     }
 
-    /// Sıradaki oyuncu taş çekebilir mi?
+    /// Sıradaki oyuncu taş çekebilir mi? Açabileceği per olsa da çekebilir (1.0.2'den beri zorunlu değil).
     public var canDraw: Bool {
-        !isOver && !pile.isEmpty && players[current].hand.count < Self.maxHand && !hasSimplePlay(current)
+        !isOver && !pile.isEmpty && players[current].hand.count < Self.maxHand
     }
 
     /// Sıradaki oyuncu pas geçebilir mi?
     public var canPass: Bool {
-        !isOver && (players[current].hand.count >= Self.maxHand || pile.isEmpty) && !hasSimplePlay(current)
+        !isOver && (players[current].hand.count >= Self.maxHand || pile.isEmpty)
     }
 
     // MARK: - Hamleler
@@ -121,7 +121,6 @@ public struct KastetGame: Sendable, Codable {
     public mutating func draw() throws(KastetError) {
         guard !isOver else { throw .gameOver }
         guard players[current].hand.count < Self.maxHand else { throw .handFull }
-        guard !hasSimplePlay(current) else { throw .mustPlay }
         // Ortada taş kalmadıysa çekmek pas sayılır; herkes art arda pas geçince el biter.
         guard let tile = pile.popLast() else {
             try pass()
@@ -136,7 +135,6 @@ public struct KastetGame: Sendable, Codable {
     public mutating func pass() throws(KastetError) {
         guard !isOver else { throw .gameOver }
         guard players[current].hand.count >= Self.maxHand || pile.isEmpty else { throw .cannotPass }
-        guard !hasSimplePlay(current) else { throw .mustPlay }
         consecutivePasses += 1
         if consecutivePasses >= Deal.playerCount {
             endAbandoned()

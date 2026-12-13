@@ -21,7 +21,7 @@ Sayfadaki kurallar aynen alınmıştır. Sayfanın belirtmediği konular **Ev ku
 ## Tur
 
 - Sırası gelen oyuncu **ya yere açar/işler ya da ortadan taş çeker**; ikisi aynı turda olmaz.
-- Perleriniz ya da işleyecek taşınız varsa **yere açmanız gerekir**; açacak taşınız yoksa taş çekmeniz zorunludur.
+- Perleriniz ya da işleyecek taşınız olsa da açmak zorunlu değildir; açmak yerine taş çekebilirsiniz. Açacak taşınız yoksa taş çekmeniz zorunludur.
   **Ev kuralı (uygulamada):** "Çek" düğmesi, elde açılabilecek bir per ya da masadaki bir perin ucuna
   eklenebilecek bir taş varken kapalıdır. (Masayı yeniden düzenleyerek yapılabilecek hamleler bu denetime girmez.)
 - Taş çekince sıra kendiliğinden sonraki oyuncuya geçer.

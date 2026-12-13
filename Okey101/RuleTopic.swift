@@ -23,7 +23,7 @@ struct RuleTopic: Identifiable {
         ]),
         RuleTopic(title: "Tur", icon: "arrow.triangle.2.circlepath", summary: "Ya aç/işle ya da çek; taş atma yok", lines: [
             "Sıran gelince ya yere per açar/işlersin ya da ortadan taş çekersin; ikisi aynı turda olmaz.",
-            "Açabileceğin ya da işleyebileceğin taş varsa çekemezsin.",
+            "Açabileceğin per olsa da istersen açmadan taş çekebilirsin.",
             "Taş atma yoktur. Masaya taş koyduysan \"Tamam\" ile sırayı devredersin; taş çekince sıra kendiliğinden geçer.",
             "En fazla 22 taşa kadar çekebilirsin; 22 taşın varken açamıyorsan pas geçersin.",
         ]),

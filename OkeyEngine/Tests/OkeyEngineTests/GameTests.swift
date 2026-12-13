@@ -72,11 +72,13 @@ struct KastetMoveTests {
         #expect(g.current == 1)
     }
 
-    @Test func cannotDrawWhenPlayExists() {
+    @Test func canDrawEvenWhenPlayExists() throws {
         let run = [k(.blue, 7), k(.blue, 8), k(.blue, 9)]
         var g = game(hands: [run + [k(.red, 1)]])
-        #expect(!g.canDraw)
-        #expect(throws: KastetError.mustPlay) { try g.draw() }
+        #expect(g.canDraw)
+        try g.draw()
+        #expect(g.players[0].hand.count == 5)
+        #expect(g.current == 1)
     }
 
     @Test func drawPassesTurn() throws {
