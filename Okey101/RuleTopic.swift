@@ -27,8 +27,8 @@ struct RuleTopic: Identifiable {
             "Taş atma yoktur. Masaya taş koyduysan \"Tamam\" ile sırayı devredersin; taş çekince sıra kendiliğinden geçer.",
             "En fazla 22 taşa kadar çekebilirsin; 22 taşın varken per açabilir ya da pas geçebilirsin.",
         ]),
-        RuleTopic(title: "Masa herkesin", icon: "person.3", summary: "Yerdeki taşları perleri bozmadan yeniden düzenle", lines: [
-            "Yere açılan bütün taşlar ortaktır. Perleri bozmadan yerdeki taşların yerini değiştirebilirsin.",
+        RuleTopic(title: "Masa herkesin", icon: "person.3", summary: "Yerdeki perleri bölüp birleştirerek yeniden düzenle", lines: [
+            "Yere açılan bütün taşlar ortaktır. Perleri bölebilir, birleştirebilir, taşları başka perlere taşıyabilirsin; yeter ki turun sonunda masadaki her per geçerli olsun.",
             "Örnek: yerde siyah 5-6-7-8 varken elinde kırmızı 5 ve mavi 5 varsa, siyah 5'i alıp üç 5'li grup kurabilirsin.",
             "Örnek: yerde siyah 5-6-7-8-9 varken elinde siyah 7 varsa, 8 ve 9'u alıp 7-8-9 kurabilirsin.",
             "Turun sonunda masadaki her per geçerli olmalı ve elinden en az bir taş masaya inmiş olmalı.",
