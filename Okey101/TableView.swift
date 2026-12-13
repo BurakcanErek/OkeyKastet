@@ -464,8 +464,8 @@ struct TableView: View {
             return model.draftIsValid ? "Hazırsan \"Tamam\"a bas" : "Kırmızı perleri düzelt ya da \"Geri al\""
         }
         if model.canDraw { return "Sıra sende — per aç, işle ya da çek" }
-        if model.canPass { return "Açacak taşın yok — pas geç" }
-        return "Açabileceğin taş var — masaya sürükle"
+        if model.canPass { return "Sıra sende — per aç, işle ya da pas geç" }
+        return "Sıra sende — per aç ya da işle"
     }
 
     // MARK: - Istakanın iki yanı
