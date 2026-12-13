@@ -31,7 +31,6 @@ struct TableView: View {
     @State private var showsMenu = false
     @State private var showsReactions = false
     /// Sıra bana geçince kısa süre görünen gösterge.
-    @State private var showsTurnBanner = false
     @State private var showsScores = false
     /// Çevrimiçi hesap (masada rakibi arkadaş eklemek ya da engellemek için); botlara karşı yok.
     @Environment(Account.self) private var account: Account?
@@ -70,15 +69,6 @@ struct TableView: View {
                                         .padding(.horizontal, 12)
                                         .offset(y: -9)
                                         .transition(.opacity)
-                                }
-                            }
-                            // Sıra bana geçince ıstakanın hemen üstünde küçük bir işaret.
-                            .overlay(alignment: .top) {
-                                if showsTurnBanner {
-                                    TurnBanner()
-                                        .offset(y: -46) // durum hapının üstünde
-                                        .allowsHitTesting(false)
-                                        .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 }
                             }
                             .reportFrame { drag.rackFrame = $0 }
@@ -139,12 +129,6 @@ struct TableView: View {
             .onChange(of: model.isMyTurn && !model.game.isOver) { _, mine in
                 guard mine else { return }
                 turnSerial += 1
-                let serial = turnSerial
-                withAnimation(.spring(duration: 0.35, bounce: 0.4)) { showsTurnBanner = true }
-                Task {
-                    try? await Task.sleep(for: .seconds(1.1))
-                    if turnSerial == serial { withAnimation(.easeOut(duration: 0.3)) { showsTurnBanner = false } }
-                }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: turnSerial)
             .onChange(of: model.eventSerial) {
@@ -1255,30 +1239,6 @@ private struct TurnGlow: View {
             } animation: { _ in .easeInOut(duration: 0.9) }
             .allowsHitTesting(false)
             .transition(.opacity)
-        }
-    }
-}
-
-/// Sıra bana geçince ortada kısa süre görünen işaret.
-private struct TurnBanner: View {
-    var body: some View {
-        Label("Sıra sende", systemImage: "arrowtriangle.down.fill")
-            .labelStyle(TrailingIcon())
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
-            .foregroundStyle(Theme.wood)
-            .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(Capsule().fill(LinearGradient(colors: [Theme.brassTop, Theme.brassBottom],
-                                                      startPoint: .top, endPoint: .bottom)))
-            .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
-    }
-
-    /// Yazı önce, küçük ok sonra.
-    private struct TrailingIcon: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) {
-                configuration.title
-                configuration.icon.font(.system(size: 8, weight: .heavy))
-            }
         }
     }
 }
