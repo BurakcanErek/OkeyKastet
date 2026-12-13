@@ -4,7 +4,7 @@ src, out = sys.argv[1], sys.argv[2]
 FONT = "/System/Library/Fonts/SFNSRounded.ttf"
 # (kaynak sıra no, başlık, alt yazı) — yeni sıraya göre
 ORDER = [
-    (4, "Taş atmak yok!", "Perleri bozmadan masayı yeniden kur"),
+    (4, "Taş atmak yok!", "Perleri böl, birleştir, yeniden kur"),
     (5, "Arkadaşlarınla oyna", "4 harfli kodla masana çağır"),
     (2, "Hızlı maça katıl", "Reytingini yükselt, seviye atla"),
     (1, "İnternetsiz de oyna", "Kolay, orta ve zor botlara karşı"),

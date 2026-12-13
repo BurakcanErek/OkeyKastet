@@ -11,13 +11,13 @@ Taş atmak yok, masa herkesin
 (1.0.2'de girilecek. 1.0.1'de: Arkadaşlarınla online okey. 1.0'da: Taşları aç, masayı yeniden kur.)
 
 ## Tanıtım metni (170) — sürüm göndermeden de değiştirilebilir
-Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri bozmadan masayı yeniden düzenle, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
+Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri böl, birleştir, yeniden kur, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
 
 ## Anahtar kelimeler (100, virgülle, boşluksuz)
 101,yüzbir,rami,taş,ıstaka,isteka,masa,oyunu,çevrimiçi,sohbet,per,seri,çift,türk,dörtlü,çok,oyunculu
 
 ## Açıklama (4000)
-Okey Kastet, bildiğin okey taşlarıyla oynanan, tamamen yeni bir oyun. Taş atmak yok: sıran geldiğinde ya yere per açar ya da ortadan taş çekersin. Asıl ustalık masada. Yere açılan bütün taşlar herkesin; perleri bozmadan yerdeki taşları yeniden düzenleyip elindeki taşlara yer açabilirsin.
+Okey Kastet, bildiğin okey taşlarıyla oynanan, tamamen yeni bir oyun. Taş atmak yok: sıran geldiğinde ya yere per açar ya da ortadan taş çekersin. Asıl ustalık masada. Yere açılan bütün taşlar herkesin; perleri bölüp birleştirerek yerdeki taşları yeniden düzenleyebilir, elindeki taşlara yer açabilirsin.
 
 NASIL OYNANIR
 • 106 taş, herkese 14'er taş. Gösterge okeyi belirler.
