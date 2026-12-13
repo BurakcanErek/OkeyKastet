@@ -6,9 +6,9 @@ Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama →
 Okey Kastet
 
 ## Alt başlık (30)
-Arkadaşlarınla online okey
+Taş atmak yok, masa herkesin
 
-(1.0'da: Taşları aç, masayı yeniden kur — aramada işe yaramadığı için 1.0.1'de değişti.)
+(1.0.2'de girilecek. 1.0.1'de: Arkadaşlarınla online okey. 1.0'da: Taşları aç, masayı yeniden kur.)
 
 ## Tanıtım metni (170) — sürüm göndermeden de değiştirilebilir
 Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri bozmadan masayı yeniden düzenle, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
