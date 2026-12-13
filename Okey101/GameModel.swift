@@ -808,8 +808,8 @@ extension KastetError {
     var turkish: String {
         switch self {
         case .gameOver: "El bitti."
-        case .mustPlay: "Açabileceğin ya da işleyebileceğin taş var: çekmeden önce yere aç."
-        case .handFull: "Elinde 22 taş var: artık çekemezsin, açamıyorsan pas geç."
+        case .mustPlay: "Bu hamle şu an yapılamaz."
+        case .handFull: "Elinde 22 taş var: artık çekemezsin. Per açabilir ya da pas geçebilirsin."
         case .cannotPass: "Pas yalnızca elinde 22 taş varken ya da ortada taş kalmadığında geçilir."
         case .nothingPlayed: "Masaya elinden en az bir taş koymalısın."
         case .tableTileRemoved: "Masadaki taşlar herkesin; ele geri alınamaz."
