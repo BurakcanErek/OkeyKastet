@@ -1,6 +1,6 @@
 # App Store sayfa metinleri (Türkçe)
 
-Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → 1.0 sürümü sayfasına girilir.
+Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → güncel sürüm sayfasına girilir.
 
 ## Ad (30)
 Okey Kastet
@@ -8,7 +8,7 @@ Okey Kastet
 ## Alt başlık (30)
 Taş atmak yok, masa herkesin
 
-(1.0.2'de girilecek. 1.0.1'de: Arkadaşlarınla online okey. 1.0'da: Taşları aç, masayı yeniden kur.)
+(1.0.2 ile giriliyor. 1.0.1'de: Arkadaşlarınla online okey. 1.0'da: Taşları aç, masayı yeniden kur.)
 
 ## Tanıtım metni (170) — sürüm göndermeden de değiştirilebilir
 Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri böl, birleştir, yeniden kur, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
@@ -47,9 +47,12 @@ ADİL VE GÜVENLİ
 
 Çipler yalnızca oyun içinde kullanılır; paraya çevrilemez, başkasına aktarılamaz ve gerçek bir değeri yoktur.
 
-## Bu sürümdeki yenilikler (1.0.1)
-• Arkadaş masası davetine uygulama bağlantısı eklendi; kodu paylaştığın arkadaşın uygulamayı tek dokunuşla indirebilir.
-• Küçük iyileştirmeler.
+## Bu sürümdeki yenilikler (1.0.2)
+• Yeni kural: elinde açabileceğin per olsa bile ortadan taş çekebilir ya da pas geçebilirsin. Perini ne zaman açacağına sen karar ver.
+• Kural rehberi güncellendi: perlerin nasıl bölünüp birleştirileceği daha açık anlatılıyor.
+• Masa ekranı sadeleşti.
+
+(1.0.1'de: Arkadaş masası davetine uygulama bağlantısı eklendi; kodu paylaştığın arkadaşın uygulamayı tek dokunuşla indirebilir. Küçük iyileştirmeler.)
 
 ## Diğer alanlar
 - Destek adresi: https://okeykastet.up.railway.app/destek
