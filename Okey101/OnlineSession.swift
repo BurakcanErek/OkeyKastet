@@ -22,6 +22,8 @@ final class OnlineSession {
     @ObservationIgnored var onFailure: ((String) -> Void)?
     /// Masada biri tepki gönderdi (koltuk, tepki sırası).
     @ObservationIgnored var onReaction: ((Int, Int) -> Void)?
+    /// Masa sohbetine mesaj geldi (koltuk, süzülmüş yazı).
+    @ObservationIgnored var onChat: ((Int, String) -> Void)?
     /// Ek süre alındı (yeni çip bakiyesi).
     @ObservationIgnored var onTurnExtended: ((Int) -> Void)?
     /// Masadayken değişen çip bakiyesi (profil ekranı izler).
@@ -169,6 +171,8 @@ final class OnlineSession {
             onRejected?(error)
         case let .reaction(seat, index):
             onReaction?(seat, index)
+        case let .chat(seat, text):
+            onChat?(seat, text)
         case let .turnExtended(balance):
             chips = balance
             onTurnExtended?(balance)

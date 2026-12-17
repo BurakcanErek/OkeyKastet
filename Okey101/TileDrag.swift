@@ -39,8 +39,8 @@ final class DragController {
     // Uçan taş animasyonları için: deste ve rakiplerin yerleri.
     @ObservationIgnored var deckFrame: CGRect = .zero
     @ObservationIgnored var playerFrames: [Int: CGRect] = [:]
-    /// Istakanın yeri (benim tepki balonum için).
-    @ObservationIgnored var rackFrame: CGRect = .zero
+    /// Sol alttaki tepki ve sohbet düğmeleri (benim tepki balonum bunların sağında açılır).
+    @ObservationIgnored var socialButtonsFrame: CGRect = .zero
 
     func isDragging(tileID: Int) -> Bool {
         switch item {

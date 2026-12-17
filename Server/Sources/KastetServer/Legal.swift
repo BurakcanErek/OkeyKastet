@@ -94,6 +94,10 @@ struct LegalRoutes: RouteCollection {
     <li><b>Mesajlar:</b> arkadaşlarınla yazıştığın mesajlar, yalnızca ikinizin görmesi için saklanır. Kaba sözcükler
     otomatik olarak yıldızlanır. Bir oyuncuyu şikayet edersen şikayet nedeni ve ilgili mesaj incelemek üzere saklanır.
     İstediğin oyuncuyu engelleyebilirsin.</li>
+    <li><b>Masa sohbeti:</b> oyun sırasında masaya yazdıkların yalnızca o masadaki oyunculara anında iletilir ve
+    sunucuda saklanmaz. Kaba sözcükler otomatik olarak yıldızlanır; engellediğin ya da seni engelleyen oyuncuyla
+    mesajlarınız birbirinize gitmez. Masada bir oyuncuyu susturabilirsin. Şikayet edersen şikayet nedeni ve o
+    oyuncunun masadaki son mesajları incelemek üzere saklanır.</li>
     <li><b>Sıralama:</b> hızlı maç oynadıysan adın, avatarın ve reytingin genel sıralamada herkese görünür.</li>
     <li><b>Satın almalar:</b> App Store'dan çip aldığında işlem numarası, paket ve tarih (aynı satın alma iki kez
     sayılmasın diye). Ödeme bilgilerini yalnızca Apple işler; kart bilgilerini görmeyiz.</li>

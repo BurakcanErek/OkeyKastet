@@ -73,8 +73,8 @@ final class GameModel {
 
     /// Çevrimiçinde oyuncuların açık profilleri (bot koltuklarında nil).
     var profiles: [PublicProfile?] { onlineState?.profiles ?? [nil, nil, nil, nil] }
-    /// Koltuklarda şu an gösterilen tepkiler: koltuk → (tepki sırası, kimlik).
-    private(set) var reactions: [Int: (index: Int, id: UUID)] = [:]
+    /// Koltuklarda şu an gösterilen balonlar (tepki ya da sohbet): koltuk → (yazı, kimlik).
+    private(set) var reactions: [Int: (text: String, id: UUID)] = [:]
     /// Tepki gönderilebilecek en erken an (sunucu da sınırlar).
     private var nextReaction = Date.distantPast
 
@@ -86,13 +86,81 @@ final class GameModel {
     }
 
     private func showReaction(seat: Int, index: Int) {
+        guard Reactions.all.indices.contains(index), !isMuted(seat) else { return }
+        let text = Reactions.all[index]
+        appendChat(TableChatLine(seat: seat, name: names[seat], profileID: profiles[seat]?.id, text: text, isReaction: true))
+        showBubble(seat: seat, text: text)
+    }
+
+    private func showBubble(seat: Int, text: String) {
         let id = UUID()
-        reactions[seat] = (index, id)
+        reactions[seat] = (text, id)
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(3.5))
             if self?.reactions[seat]?.id == id { self?.reactions[seat] = nil }
         }
     }
+
+    // MARK: - Masa sohbeti
+
+    /// Masa sohbetinin geçmişi (bu maç boyunca; en çok 100 satır).
+    private(set) var chatLines: [TableChatLine] = []
+    /// Panel kapalıyken gelen okunmamış mesaj sayısı.
+    private(set) var unreadChat = 0
+    /// Sohbet paneli açık mı? Açılınca okunmamışlar sıfırlanır.
+    var isChatOpen = false {
+        didSet { if isChatOpen { unreadChat = 0 } }
+    }
+    /// Susturulan oyuncular (hesap kimliği; kimliksizse "koltuk.N"). Mesajları ve tepkileri gösterilmez.
+    private(set) var muted: Set<String> = []
+    private var nextChat = Date.distantPast
+
+    private func muteKey(_ seat: Int) -> String { profiles[seat]?.id ?? "koltuk.\(seat)" }
+
+    func isMuted(_ seat: Int) -> Bool { seat != Self.human && muted.contains(muteKey(seat)) }
+
+    /// Oyuncuyu bu maç için susturur ya da susturmayı kaldırır; susturulunca eski mesajları da gizlenir.
+    func toggleMute(_ seat: Int) {
+        guard seat != Self.human else { return }
+        let key = muteKey(seat)
+        if muted.remove(key) == nil {
+            muted.insert(key)
+            chatLines.removeAll { ($0.profileID ?? "koltuk.\($0.seat)") == key }
+            reactions[seat] = nil
+        }
+    }
+
+    /// Engellenen oyuncu: masada da susturulur.
+    func muteBlocked(id: String) {
+        muted.insert(id)
+        chatLines.removeAll { $0.profileID == id }
+        for (seat, profile) in profiles.enumerated() where profile?.id == id { reactions[seat] = nil }
+    }
+
+    /// Masa sohbetine yazı gönderir; sunucu süzüp herkese (bize de) geri yollar.
+    /// Çok sık yazılırsa false döner, yazı silinmesin.
+    @discardableResult
+    func sendChat(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let online, !trimmed.isEmpty, Date.now >= nextChat else { return false }
+        nextChat = Date.now.addingTimeInterval(TableChat.cooldown)
+        online.send(.chat(String(trimmed.prefix(TableChat.maxLength))))
+        return true
+    }
+
+    private func receiveChat(seat: Int, text: String) {
+        guard !isMuted(seat) else { return }
+        appendChat(TableChatLine(seat: seat, name: names[seat], profileID: profiles[seat]?.id, text: text, isReaction: false))
+        // Panel kapalıyken başkalarının mesajı koltuğun yanında balon olarak da görünür.
+        if !isChatOpen && seat != Self.human { showBubble(seat: seat, text: text) }
+    }
+
+    private func appendChat(_ line: TableChatLine) {
+        chatLines.append(line)
+        if chatLines.count > 100 { chatLines.removeFirst(chatLines.count - 100) }
+        if !isChatOpen && line.seat != Self.human && !line.isReaction { unreadChat += 1 }
+    }
+
     /// Hızlı maç bitince çip ve reyting değişimi.
     var matchResult: MatchResult? { online?.lastResult }
     /// Çevrimiçinde sıradaki insan oyuncunun süresinin dolacağı an (sunucunun bildirdiği kalan süreden).
@@ -120,6 +188,7 @@ final class GameModel {
         online.onState = { [weak self] in self?.apply($0) }
         online.onRejected = { [weak self] in self?.fail($0) }
         online.onReaction = { [weak self] seat, index in self?.showReaction(seat: seat, index: index) }
+        online.onChat = { [weak self] seat, text in self?.receiveChat(seat: seat, text: text) }
         online.onTurnExtended = { [weak self] chips in
             self?.message = "+\(TurnTime.extraSeconds) sn eklendi · \(chips.formatted()) çipin kaldı."
             self?.emit([.myTurn])
@@ -820,4 +889,17 @@ extension KastetError {
         case .invalidPair: "Çift alanında geçersiz bir çift var."
         }
     }
+}
+
+/// Masa sohbetinde bir satır: yazılan mesaj ya da hazır tepki.
+struct TableChatLine: Identifiable {
+    let id = UUID()
+    /// Koltuk (0 = ben).
+    let seat: Int
+    let name: String
+    /// Gönderenin hesabı (şikayet ve susturma için); bot koltuğunda nil.
+    let profileID: String?
+    let text: String
+    let isReaction: Bool
+    let date = Date.now
 }

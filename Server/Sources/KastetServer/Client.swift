@@ -119,6 +119,12 @@ actor Client {
                 // Tur bu arada bitti: çip geri.
                 _ = try? await ledger.charge(payer, -TurnTime.cost)
             }
+        case let .chat(text):
+            guard let room, let seat else { return }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\n", with: " ")
+            guard !trimmed.isEmpty, trimmed.count <= TableChat.maxLength else { return }
+            await room.chat(ProfanityFilter.clean(trimmed), from: seat, hiddenFrom: await blockedPlayers(of: account))
         case let .kick(target):
             guard let room, let seat else { return }
             await room.kick(seat: target, by: seat)
@@ -168,6 +174,14 @@ actor Client {
             return nil
         }
         return player
+    }
+
+    /// Oyuncunun engellediği ya da onu engelleyen hesaplar (masa sohbeti bunlara gitmez).
+    private func blockedPlayers(of id: UUID) async -> Set<UUID> {
+        let blocks = (try? await Block.query(on: services.database()).group(.or) { group in
+            group.filter(\.$blocker == id).filter(\.$blocked == id)
+        }.all()) ?? []
+        return Set(blocks.map { $0.blocker == id ? $0.blocked : $0.blocker })
     }
 
     private func profile(_ id: UUID) async -> SeatProfile? {

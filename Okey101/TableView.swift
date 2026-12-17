@@ -40,6 +40,21 @@ struct TableView: View {
     @State private var shownProfile: Int?
 
     var body: some View {
+        ZStack {
+            table
+            if model.isChatOpen {
+                TableChatView(model: model, account: account) {
+                    withAnimation(.snappy(duration: 0.25)) { model.isChatOpen = false }
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        // Klavye (masa sohbeti) masayı küçültmesin; sohbet kartı klavyenin üstüne kendisi kayar.
+        .ignoresSafeArea(.keyboard)
+        .preference(key: HandlesKeyboardKey.self, value: true)
+    }
+
+    private var table: some View {
         GeometryReader { geo in
             let rackScale = min(1, (geo.size.width - 250) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
             // Istakanın gerçek genişliği (yuva 34 × ölçek, aralık 3, yan boşluk 10 + 10).
@@ -71,7 +86,6 @@ struct TableView: View {
                                         .transition(.opacity)
                                 }
                             }
-                            .reportFrame { drag.rackFrame = $0 }
                         }
                         // Durum satırı ıstakadan (ve süre çubuğundan) geniş olmasın.
                         .frame(width: rackWidth)
@@ -109,7 +123,7 @@ struct TableView: View {
                 }
 
                 if let seat = shownProfile, let profile = model.profiles[seat] {
-                    OpponentProfile(profile: profile, account: account) {
+                    OpponentProfile(profile: profile, account: account, onBlocked: { model.muteBlocked(id: $0) }) {
                         withAnimation(.snappy(duration: 0.25)) { shownProfile = nil }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -459,7 +473,16 @@ struct TableView: View {
         VStack(spacing: 7) {
             // Tepki düğmesi (çevrimiçinde): seçici yukarı, masanın üstüne açılır.
             if model.isOnline {
-                ReactionCorner(isOpen: $showsReactions) { index in model.sendReaction(index) }
+                HStack(spacing: 8) {
+                    ReactionCorner(isOpen: $showsReactions, sent: model.reactions[GameModel.human]?.text) { index in
+                        model.sendReaction(index)
+                    }
+                    ChatButton(unread: model.unreadChat) {
+                        showsReactions = false
+                        withAnimation(.snappy(duration: 0.25)) { model.isChatOpen = true }
+                    }
+                }
+                .reportFrame { drag.socialButtonsFrame = $0 }
             }
             Button("Seri diz") { withAnimation(.snappy) { model.arrangeBySets() } }
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 30))
@@ -964,15 +987,15 @@ private struct ReactionLayer: View {
             Color.clear
             ForEach(0..<4, id: \.self) { seat in
                 if let shown = model.reactions[seat], let place = placement(seat) {
-                    // 1×1'lik bir çapa noktası; balon ona göre hizalanır.
-                    Color.clear.frame(width: 1, height: 1)
+                    // Balonun en geniş hâli kadar, 1 nokta yüksekliğinde bir çapa; balon ona göre hizalanır
+                    // ve bu genişliği aşınca alt satıra geçer.
+                    Color.clear.frame(width: place.maxWidth, height: 1)
                         .overlay(alignment: place.alignment) {
-                            bubble(Reactions.all[shown.index])
-                                .fixedSize()
+                            bubble(shown.text)
                                 .id(shown.id)
                                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                         }
-                        .position(place.point)
+                        .position(anchorCenter(place))
                 }
             }
         }
@@ -980,29 +1003,42 @@ private struct ReactionLayer: View {
         .allowsHitTesting(false)
     }
 
-    /// Balonun çapası ve hangi yöne açılacağı: sağdaki rakip için sola, soldaki için sağa,
-    /// karşıdaki için aşağı, benim için ıstakanın üstüne.
-    private func placement(_ seat: Int) -> (point: CGPoint, alignment: Alignment)? {
+    /// Balonun çapası ve hangi yöne açılacağı. Balonlar masanın (per alanının) üstüne taşmaz:
+    /// yan rakiplerinki kartlarının altında, karşıdakininki üst şeritte hapın sağında,
+    /// benimki sol alttaki tepki/sohbet düğmelerinin sağında (durum şeridinin başında, kısa süre).
+    private func placement(_ seat: Int) -> (point: CGPoint, alignment: Alignment, maxWidth: CGFloat)? {
         if seat == GameModel.human {
-            let rack = drag.rackFrame
-            guard rack != .zero else { return nil }
-            return (CGPoint(x: rack.midX, y: rack.minY - 16), .bottom)
+            let buttons = drag.socialButtonsFrame
+            guard buttons != .zero else { return nil }
+            return (CGPoint(x: buttons.maxX + 8, y: buttons.midY), .leading, 220)
         }
         guard let frame = drag.playerFrames[seat] else { return nil }
         switch seat {
-        case 1: return (CGPoint(x: frame.minX - 8, y: frame.midY), .trailing)
-        case 3: return (CGPoint(x: frame.maxX + 8, y: frame.midY), .leading)
-        default: return (CGPoint(x: frame.midX, y: frame.maxY + 8), .top)
+        case 1, 3: return (CGPoint(x: frame.midX, y: frame.maxY + 8), .top, frame.width + 36)
+        default: return (CGPoint(x: frame.maxX + 8, y: frame.midY), .leading, 280)
+        }
+    }
+
+    /// Çapanın ortası: balon sola hizalıysa çapa noktadan sağa, sağa hizalıysa sola uzanır.
+    private func anchorCenter(_ place: (point: CGPoint, alignment: Alignment, maxWidth: CGFloat)) -> CGPoint {
+        let half = place.maxWidth / 2
+        switch place.alignment.horizontal {
+        case .leading: return CGPoint(x: place.point.x + half, y: place.point.y)
+        case .trailing: return CGPoint(x: place.point.x - half, y: place.point.y)
+        default: return place.point
         }
     }
 
     private func bubble(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14, weight: .heavy, design: .rounded))
+            .font(.system(size: 13, weight: .heavy, design: .rounded))
             .foregroundStyle(Theme.wood)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Capsule().fill(Theme.cream))
-            .overlay(Capsule().strokeBorder(Theme.brass, lineWidth: 1.5))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cream))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.brass, lineWidth: 1.5))
             .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
     }
 }
@@ -1010,18 +1046,23 @@ private struct ReactionLayer: View {
 /// Tepki düğmesi (sol alttaki düğmelerin üstünde); seçici düğmenin üstüne açılır, düzeni itmez.
 private struct ReactionCorner: View {
     @Binding var isOpen: Bool
+    /// Az önce gönderdiğim tepki: birkaç saniye düğmede emojisi görünür.
+    var sent: String?
     let onPick: (Int) -> Void
 
     var body: some View {
         Button {
             withAnimation(.spring(duration: 0.3, bounce: 0.3)) { isOpen.toggle() }
         } label: {
-            Text(isOpen ? "✕" : "😊")
+            Text(isOpen ? "✕" : sent.map { Self.split($0).emoji } ?? "😊")
                 .font(.system(size: isOpen ? 11 : 15, weight: .bold))
+                .id(sent)
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .foregroundStyle(Theme.cream)
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(Theme.woodPanel.opacity(0.9)))
-                .overlay(Circle().strokeBorder(isOpen ? Theme.brass : Theme.woodEdge, lineWidth: 1))
+                .overlay(Circle().strokeBorder(isOpen || sent != nil ? Theme.brass : Theme.woodEdge, lineWidth: 1))
+                .animation(.spring(duration: 0.3, bounce: 0.4), value: sent)
         }
         .accessibilityLabel(isOpen ? "Tepkileri kapat" : "Tepki gönder")
         .overlay(alignment: .bottomLeading) {
@@ -1074,10 +1115,43 @@ private struct ReactionCorner: View {
     }
 }
 
+/// Masa sohbetini açan düğme; okunmamış mesaj varsa köşesinde sayı.
+private struct ChatButton: View {
+    let unread: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "bubble.left.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.cream)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Theme.woodPanel.opacity(0.9)))
+                .overlay(Circle().strokeBorder(unread > 0 ? Theme.brass : Theme.woodEdge, lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if unread > 0 {
+                        Text(unread > 9 ? "9+" : "\(unread)")
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Theme.wood)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Capsule().fill(Theme.brass))
+                            .offset(x: 5, y: -5)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+        }
+        .animation(.spring(duration: 0.3, bounce: 0.4), value: unread)
+        .accessibilityLabel(unread > 0 ? "Masa sohbeti, \(unread) yeni mesaj" : "Masa sohbeti")
+    }
+}
+
 /// Rakibin profili: reyting, istatistik, kullandığı süsler ve rozetleri.
 private struct OpponentProfile: View {
     let profile: PublicProfile
     let account: Account?
+    /// Engelleme başarılı olunca (hesap kimliği): masada da susturulur.
+    var onBlocked: (String) -> Void = { _ in }
     let onClose: () -> Void
     @State private var confirmsBlock = false
     @State private var blocked = false
@@ -1151,6 +1225,7 @@ private struct OpponentProfile: View {
                         Task {
                             if await account.block(id) {
                                 blocked = true
+                                onBlocked(id)
                                 confirmsBlock = false
                             }
                         }

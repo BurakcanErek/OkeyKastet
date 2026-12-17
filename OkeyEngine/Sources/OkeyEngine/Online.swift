@@ -38,6 +38,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case kick(seat: Int)
     /// Sıra bendeyken çiple ek süre al (`TurnTime`).
     case extendTurn
+    /// Masa sohbetine yazı gönder (`TableChat`). Sunucu süzer ve engellenenlere iletmez.
+    case chat(String)
 }
 
 /// Sunucudan uygulamaya.
@@ -59,6 +61,8 @@ public enum ServerMessage: Codable, Sendable {
     case reaction(seat: Int, index: Int)
     /// Ek süre alındı; güncel çip bakiyesi.
     case turnExtended(chips: Int)
+    /// Masa sohbeti: koltuk alıcıya göre döndürülmüştür (0 = kendisi); yazı küfür süzgecinden geçmiştir.
+    case chat(seat: Int, text: String)
 }
 
 /// Reyting seviyeleri (FACEIT tarzı, 1–10). `lowerBounds[n]`: n+1. seviyenin başladığı reyting.
@@ -99,14 +103,25 @@ public enum TurnTime {
     public static let maxPerTurn = 1
 }
 
-/// Masada gönderilebilen hazır tepkiler. Serbest yazı yok: denetim gerekmez.
+/// Masada gönderilebilen hazır tepkiler (serbest yazı için `TableChat`).
 public enum Reactions {
     public static let all = [
         "👋 Selam", "👏 Bravo", "😄 Güzel oyun", "🔥 Süper",
-        "⏳ Hadi ama", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
+        "⏳ Seri lütfen", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
     ]
     /// Bir oyuncu bu aralıktan sık tepki gönderemez (saniye).
     public static let cooldown = 2.0
+}
+
+/// Masa sohbeti (serbest yazı): sunucu küfürleri yıldızlar, engellenen oyuncuya iletmez;
+/// oyuncu masada birini susturabilir ve şikayet edebilir.
+public enum TableChat {
+    /// Bir mesajın en çok uzunluğu.
+    public static let maxLength = 120
+    /// İki mesaj arasında en az bu kadar beklenir (saniye).
+    public static let cooldown = 1.0
+    /// Bir dakikada en çok bu kadar mesaj.
+    public static let perMinute = 15
 }
 
 /// Masada başka oyuncuların gördüğü profil: reyting, istatistik, kullandığı süsler ve rozetler.

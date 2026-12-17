@@ -84,6 +84,9 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
   > Quick match (Hızlı maç): if no other players are waiting, the table starts with bots after 10 seconds, so the full
   > game can be tested alone. With only bots it is a practice game (no chips or rating change).
   > Private table (Arkadaş masası): the host can add bots to empty seats and start.
+  > Table chat (speech bubble button next to 😊 at the table): free text to the other players at that table only.
+  > Profanity is masked on the server, blocked players never receive each other's messages, and any player can
+  > be muted or reported from the chat panel (people icon) or by long-pressing a message.
   > Quick match is free to enter: no chips are wagered or lost. The top two players receive a fixed chip reward.
   > Chips are only spent on cosmetic racks and extra turn time. They are virtual, cannot be cashed out or
   > transferred, and have no real-world value. There is no betting and no chance-based reward in the app.

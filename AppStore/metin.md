@@ -36,7 +36,7 @@ NASIL OYNANIR
 • Arkadaş masası: 4 harfli kodla arkadaşlarını davet et, boş koltuklara bot oturt, el sayısını sen seç.
 • Reyting ve 1–10 arası seviyeler, genel sıralama.
 • Arkadaş listesi, davetler ve mesajlaşma.
-• Masada tepkiler ve her gün hediye çip.
+• Masada sohbet ve hazır tepkiler, her gün hediye çip.
 • Mağazada farklı ıstaka görünümleri.
 • Apple ile giriş ya da hesap açmadan misafir olarak oyna.
 
@@ -47,7 +47,12 @@ ADİL VE GÜVENLİ
 
 Çipler yalnızca oyun içinde kullanılır; paraya çevrilemez, başkasına aktarılamaz ve gerçek bir değeri yoktur.
 
-## Bu sürümdeki yenilikler (1.0.2)
+## Bu sürümdeki yenilikler (1.0.3)
+• Masa sohbeti: oyun sırasında masadakilerle yazışabilirsin. Kaba sözler gizlenir; bir oyuncuyu susturabilir ya da şikayet edebilirsin.
+• Tepki ve mesaj balonları artık masadaki taşların üstünü kapatmıyor.
+• "Hadi ama" tepkisinin yerini "Seri lütfen" aldı.
+
+## Önceki sürüm yenilikleri (1.0.2)
 • Yeni kural: elinde açabileceğin per olsa bile ortadan taş çekebilir ya da pas geçebilirsin. Perini ne zaman açacağına sen karar ver.
 • Kural rehberi güncellendi: perlerin nasıl bölünüp birleştirileceği daha açık anlatılıyor.
 • Masa ekranı sadeleşti.
@@ -57,6 +62,6 @@ ADİL VE GÜVENLİ
 ## Diğer alanlar
 - Destek adresi: https://okeykastet.up.railway.app/destek
 - Gizlilik politikası: https://okeykastet.up.railway.app/gizlilik
-- Kategori: Oyunlar → Masa Oyunu (ikincil: Kart)
+- Kategori: Oyunlar → Masa Oyunu (1.0.3'ten itibaren ikincil alt kategori yok; 1.0.2'ye kadar: Kart)
 - Telif hakkı: 2026 Burak Can Erek
 - İnceleme notu: YAYIN.md → "İnceleme notu"

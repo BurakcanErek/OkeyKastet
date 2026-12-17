@@ -240,7 +240,7 @@ struct MessageRoutes: RouteCollection {
             text = message.text
         }
         try await PlayerReport(reporter: me, reported: other, messageText: text,
-                               reason: String(body.reason.prefix(200))).create(on: req.db)
+                               reason: String(body.reason.prefix(600))).create(on: req.db)
         req.logger.warning("Şikayet: \(other) — \(body.reason)")
         return .noContent
     }

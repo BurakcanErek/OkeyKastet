@@ -36,6 +36,8 @@ actor Room {
         var card: PublicProfile?
         /// Son tepkinin zamanı (sık göndermeyi sınırlamak için).
         var lastReaction: ContinuousClock.Instant?
+        /// Son bir dakikadaki sohbet mesajlarının zamanları (sık yazmayı sınırlamak için).
+        var chatTimes: [ContinuousClock.Instant] = []
 
         /// Bu koltukta bir insan oturdu mu (sonradan bot geçmiş olsa da).
         var isHuman: Bool { player != nil }
@@ -327,7 +329,7 @@ actor Room {
             changed()
 
         case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .addBot, .removeBot,
-             .kick, .extendTurn:
+             .kick, .extendTurn, .chat:
             break
         }
     }
@@ -385,6 +387,26 @@ actor Room {
         let n = Deal.playerCount
         for (other, receiver) in seats.enumerated() {
             receiver?.client?.send(.reaction(seat: (seat - other + n) % n, index: index))
+        }
+    }
+
+    // MARK: - Sohbet
+
+    /// Süzülmüş sohbet mesajını masadaki insanlara iletir; gönderenle arasında engel olanlara gitmez.
+    /// Mesaj hamle sayılmaz. Çok sık yazan oyuncunun mesajı sessizce düşer.
+    func chat(_ text: String, from seat: Int, hiddenFrom blocked: Set<UUID>) {
+        guard var sender = seats[seat], sender.isHuman else { return }
+        let now = ContinuousClock.now
+        sender.chatTimes.removeAll { $0.duration(to: now) > .seconds(60) }
+        if let last = sender.chatTimes.last, last.duration(to: now) < .seconds(TableChat.cooldown) { return }
+        guard sender.chatTimes.count < TableChat.perMinute else { return }
+        sender.chatTimes.append(now)
+        seats[seat] = sender
+        let n = Deal.playerCount
+        for (other, receiver) in seats.enumerated() {
+            guard let receiver, let client = receiver.client else { continue }
+            if let id = receiver.player, blocked.contains(id) { continue }
+            client.send(.chat(seat: (seat - other + n) % n, text: text))
         }
     }
 
