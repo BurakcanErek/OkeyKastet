@@ -315,6 +315,7 @@ struct AccountRoutes: RouteCollection {
         try await Block.query(on: req.db).group(.or) { group in
             group.filter(\.$blocker == id).filter(\.$blocked == id)
         }.delete()
+        try await AdTicket.query(on: req.db).filter(\.$player == id).delete()
         try await player.delete(on: req.db)
         return .noContent
     }

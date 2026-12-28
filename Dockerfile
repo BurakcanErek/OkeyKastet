@@ -13,7 +13,8 @@ WORKDIR /src
 COPY OkeyEngine/Package.swift OkeyEngine/Package.swift
 COPY Server/Package.swift Server/Package.resolved Server/
 # Test hedefi kalıba girmez; manifest geçerli kalsın diye boş bir dosya.
-RUN mkdir -p OkeyEngine/Sources/OkeyEngine OkeyEngine/Tests/OkeyEngineTests \
+RUN mkdir -p OkeyEngine/Sources/OkeyEngine OkeyEngine/Tests/OkeyEngineTests Server/Tests/KastetServerTests \
+    && touch Server/Tests/KastetServerTests/Placeholder.swift \
     && touch OkeyEngine/Sources/OkeyEngine/Placeholder.swift OkeyEngine/Tests/OkeyEngineTests/Placeholder.swift \
     && cd Server && swift package resolve
 

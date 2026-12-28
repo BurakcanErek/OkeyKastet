@@ -4,6 +4,9 @@ import Vapor
 /// `/privacy` ve `/support` aynı sayfalara gider. İletişim adresi `CONTACT_EMAIL` ortam değişkeninden okunur.
 struct LegalRoutes: RouteCollection {
     func boot(routes: RoutesBuilder) throws {
+        routes.get("app-ads.txt") { _ in
+            "google.com, pub-4711758304938274, DIRECT, f08c47fec0942fa0\n"
+        }
         routes.get("gizlilik") { _ in Self.render(Self.page) }
         routes.get("privacy") { req in req.redirect(to: "/gizlilik") }
         routes.get("destek") { _ in Self.render(Self.supportPage) }
@@ -55,6 +58,11 @@ struct LegalRoutes: RouteCollection {
     <p>Sohbette ya da oyuncunun profilinde <b>Şikayet et</b> ve <b>Engelle</b> seçeneklerini kullan.
     Şikayetler 24 saat içinde incelenir.</p>
 
+    <h2>Uygunsuz bir reklamı bildirmek istiyorum</h2>
+    <p>Aşağıdaki iletişim bağlantısından reklamın adını, yaklaşık gösterim saatini ve ne olduğunu
+    bize yazabilirsin. Şifre veya ödeme bilgisi gönderme.</p>
+    {{CONTACT}}
+
     <h2>Hesabımı silmek istiyorum</h2>
     <p>Uygulamada <b>Çevrimiçi → profil kartı → Hesabımı sil</b>. Hesabın ve bütün bilgilerin kalıcı olarak silinir.</p>
 
@@ -76,7 +84,7 @@ struct LegalRoutes: RouteCollection {
     </head>
     <body>
     <h1>Okey Kastet — Gizlilik Politikası</h1>
-    <p class="date">Son güncelleme: 5 Aralık 2026</p>
+    <p class="date">Son güncelleme: 28 Aralık 2026</p>
 
     <p>Okey Kastet'i çevrimdışı oynarken hiçbir veri cihazından çıkmaz. Bu sayfa, çevrimiçi oyun için
     açtığın hesapta neyi neden tuttuğumuzu anlatır.</p>
@@ -104,13 +112,22 @@ struct LegalRoutes: RouteCollection {
     </ul>
     <p>Masadaki hamleler yalnızca oyun sürerken sunucunun belleğinde tutulur ve kaydedilmez.</p>
 
-    <h2>Toplamadıklarımız</h2>
-    <p>Konum, rehber, fotoğraf, reklam kimliği ya da cihazlar arası izleme verisi toplamıyoruz. Uygulamada reklam ve
-    üçüncü taraf analiz aracı yok. Bilgilerini kimseye satmıyor ve paylaşmıyoruz.</p>
+    <h2>İsteğe bağlı reklamlar</h2>
+    <p>Çevrimiçi profilde reklam ödülü sunuluyorsa reklam izleyerek ek çip kazanmayı seçebilirsin.
+    Oyuna girmek ve günlük hediyeyi almak için reklam izlemen gerekmez.</p>
+    <p>Reklam izlemeyi seçtiğinde Google AdMob ve Google’ın izin yönetimi hizmetleri devreye girer.
+    Kişiselleştirilmemiş reklam isteriz. Google reklam sunma, ölçüm, tanılama ve sahteciliği önleme
+    amacıyla IP adresi ve bu adresten tahmin edilen yaklaşık konum, cihaz tanımlayıcıları,
+    uygulama ve reklam etkileşimleri ile performans ve hata bilgilerini işleyebilir.
+    <a href="https://policies.google.com/technologies/partner-sites?hl=tr">Google’ın veri kullanımını incele</a>.
+    Seçim gereken bölgelerde profilindeki Reklam gizliliği düğmesiyle tercihlerini değiştirebilirsin.</p>
+    <p>Ödülü doğrulamak için Google’a rastgele bir bilet kodu göndeririz. Hesabında bilet kodunu,
+    işlem numarasını ve tarihini tutarız. Böylece aynı ödül iki kere yüklenmez.
+    Rehberine ve fotoğraflarına erişmeyiz.</p>
 
     <h2>Neden kullanıyoruz</h2>
-    <p>Yalnızca oyunu çalıştırmak için: seni tanımak, masada adını göstermek, çiplerini ve reytingini saklamak,
-    hızlı maçta eşleştirmek.</p>
+    <p>Hesabını tanımak, masada adını göstermek, çiplerini ve reytingini saklamak, hızlı maçta
+    eşleştirmek ve seçtiğin reklamların ödüllerini doğrulamak için kullanırız.</p>
 
     <h2>Nerede ve ne kadar süre</h2>
     <p>Bilgiler oyun sunucumuzun barındırma hizmetinde, şifreli bağlantıyla taşınır ve saklanır. Hesabını silene kadar

@@ -205,6 +205,8 @@ public enum Chips {
     public static let starting = 1000
     /// Günlük hediye.
     public static let daily = 750
+    public static let adReward = 100
+    public static let adsPerDay = 3
     /// Hızlı maçın el sayısı.
     public static let quickHands = 1
     /// Hızlı maç ödülü (sıraya göre, 4 gerçek oyuncu): 1. 150, 2. 50. Kimseden çip alınmaz, kimse çip kaybetmez;
@@ -224,6 +226,23 @@ public enum Chips {
         }
     }
     public static let startingRating = 800
+}
+
+/// Ödüllü reklam hakkı. Sunucu sadece kendi doğruladığı işlemleri sayar.
+public struct AdRewardStatus: Codable, Sendable {
+    public let used: Int
+    public let balance: Int
+    public let adUnitID: String?
+    public let ticket: String?
+    public let credited: Bool
+
+    public init(used: Int, balance: Int, adUnitID: String?, ticket: String? = nil, credited: Bool = false) {
+        self.used = used
+        self.balance = balance
+        self.adUnitID = adUnitID
+        self.ticket = ticket
+        self.credited = credited
+    }
 }
 
 /// Giriş isteği (HTTP `POST /auth/guest` ya da `/auth/apple`).
