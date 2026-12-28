@@ -8,8 +8,12 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case auth(token: String)
     /// Yeni özel masa kur; kuran 0. koltuğa oturur ve masa sahibidir. Ad ve avatar profilden gelir.
     case create
+    /// Özel, karşılıklı iki takım. Eski sunucuda sessizce klasik masa kurulmasın.
+    case createPaired
     /// Davet koduyla masaya katıl.
-    case join(code: String)
+    case join(code: String, supportsPairs: Bool? = nil, partnerInviteID: String? = nil)
+    /// Masa sahibi oyun başlamadan konuğu karşısına alır.
+    case choosePartner(seat: Int)
     /// Hızlı maç sırasına gir: 4 gerçek oyuncu toplanınca (ya da süre dolunca botlarla) masa başlar.
     case quickMatch
     /// Hızlı maç sırasından çık.
@@ -204,7 +208,7 @@ public enum Chips {
     /// Yeni hesabın başlangıç çipi.
     public static let starting = 1000
     /// Günlük hediye.
-    public static let daily = 750
+    public static let daily = 500
     public static let adReward = 100
     public static let adsPerDay = 3
     /// Hızlı maçın el sayısı.
@@ -428,6 +432,8 @@ public struct MatchResult: Codable, Sendable, Equatable {
     public var rating: Int
     /// Sıra (gerçek oyuncular arasında, 1-4).
     public var place: Int
+    /// Oyuncunun bakışından kesin dereceler. Botlar sırasızdır. Eski sunucular bu alanı göndermez.
+    public var seatPlaces: [Int?]?
     public var profile: PlayerProfile
     /// Masada tek gerçek oyuncu vardı: çip ve reyting işlenmedi.
     public var practice: Bool?
@@ -443,6 +449,8 @@ public struct MatchResult: Codable, Sendable, Equatable {
 
 public struct OnlineLobby: Codable, Sendable, Equatable {
     public var code: String
+    /// Alanı göndermeyen önceki sürümlerde masa bireyseldir.
+    public var paired: Bool?
     /// Bu oyuncunun koltuğu (sunucudaki gerçek sıra).
     public var seat: Int
     /// Koltuklardaki adlar (boş koltuk nil).
@@ -456,7 +464,8 @@ public struct OnlineLobby: Codable, Sendable, Equatable {
     public var bots: [Bool]?
 
     public init(code: String, seat: Int, names: [String?], hostSeat: Int, avatars: [Int] = [0, 0, 0, 0],
-                token: String = "", bots: [Bool]? = nil) {
+                token: String = "", bots: [Bool]? = nil, paired: Bool? = nil) {
+        self.paired = paired
         self.avatars = avatars
         self.bots = bots
         self.code = code
@@ -469,6 +478,7 @@ public struct OnlineLobby: Codable, Sendable, Equatable {
 
 public struct OnlineState: Codable, Sendable {
     public var code: String
+    public var paired: Bool?
     /// Oyuncuya göre döndürülmüş oyun: oyuncu 0, sağındaki 1...
     public var game: KastetGame
     /// Döndürülmüş sırayla adlar, bot olup olmadıkları ve toplam puanlar.
@@ -498,7 +508,8 @@ public struct OnlineState: Codable, Sendable {
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
                 turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
                 isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil],
-                extensionsLeft: Int = 0) {
+                extensionsLeft: Int = 0, paired: Bool? = nil) {
+        self.paired = paired
         self.extensionsLeft = extensionsLeft
         self.profiles = profiles
         self.seatToken = seatToken
@@ -590,7 +601,10 @@ public struct TableInvite: Codable, Sendable, Equatable, Identifiable {
     /// Masa kodu.
     public var code: String
 
-    public init(id: String, from: String, avatar: Int, code: String) {
+    public var asPartner: Bool?
+
+    public init(id: String, from: String, avatar: Int, code: String, asPartner: Bool? = nil) {
+        self.asPartner = asPartner
         self.id = id
         self.from = from
         self.avatar = avatar
@@ -649,7 +663,10 @@ public struct FriendInvite: Codable, Sendable {
     public var id: String
     public var code: String
 
-    public init(id: String, code: String) {
+    public var asPartner: Bool?
+
+    public init(id: String, code: String, asPartner: Bool? = nil) {
+        self.asPartner = asPartner
         self.id = id
         self.code = code
     }

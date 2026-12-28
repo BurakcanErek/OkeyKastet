@@ -409,7 +409,9 @@ struct InviteBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Avatar(name: invite.from, size: 30, style: invite.avatar)
-            Text("**\(invite.from)** seni masasına çağırıyor")
+            Text(invite.asPartner == true
+                 ? "**\(invite.from)** seni eş olarak çağırıyor"
+                 : "**\(invite.from)** seni masasına çağırıyor")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
             Spacer()
             Button("Katıl", action: onJoin)
@@ -430,30 +432,60 @@ struct InviteBanner: View {
 struct InviteFriendsList: View {
     let account: Account
     let code: String
+    let canInvitePartner: Bool
     @State private var invited: Set<String> = []
+    @State private var candidate: FriendInfo?
+
+    private func invite(_ person: FriendInfo, asPartner: Bool) {
+        Task {
+            guard invited.insert(person.id).inserted else { return }
+            if await account.inviteFriend(person.id, code: code, asPartner: asPartner) {
+                try? await Task.sleep(for: .seconds(120))
+            }
+            invited.remove(person.id)
+        }
+    }
 
     var body: some View {
         let online = (account.friends?.friends ?? []).filter(\.online)
         if !online.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Çevrimiçi arkadaşların").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
-                ForEach(online.prefix(3)) { person in
-                    HStack(spacing: 8) {
-                        Avatar(name: person.name, size: 24, style: person.avatar, rating: person.rating)
-                        Text(person.name).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1)
-                        Spacer()
-                        Button(invited.contains(person.id) ? "Çağrıldı" : "Çağır") {
-                            Task {
-                                if await account.inviteFriend(person.id, code: code) { invited.insert(person.id) }
-                            }
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(online) { person in
+                            inviteRow(person)
                         }
-                        .buttonStyle(KahvehaneButtonStyle(kind: invited.contains(person.id) ? .wood : .brass, height: 30))
-                        .frame(width: 84)
-                        .disabled(invited.contains(person.id))
                     }
                 }
+                .frame(maxHeight: 110)
             }
-            .frame(maxWidth: 260)
+            .frame(maxWidth: 270)
+            .confirmationDialog("Davet", isPresented: Binding(get: { candidate != nil },
+                                set: { if !$0 { candidate = nil } }), presenting: candidate) { person in
+                Button("Eş olarak çağır") { invite(person, asPartner: true) }
+                    .disabled(!canInvitePartner)
+                Button("Masaya çağır") { invite(person, asPartner: false) }
+                Button("Vazgeç", role: .cancel) {}
+            } message: { person in
+                Text("\(person.name) eş davetini kabul ederse karşına oturur.")
+            }
+        }
+    }
+
+    private func inviteRow(_ person: FriendInfo) -> some View {
+        let sent = invited.contains(person.id)
+        return HStack(spacing: 8) {
+            Avatar(name: person.name, size: 24, style: person.avatar, rating: person.rating)
+            Text(person.name).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1)
+            Spacer()
+            Button(sent ? "Çağrıldı" : "Çağır") {
+                if canInvitePartner { candidate = person }
+                else { invite(person, asPartner: false) }
+            }
+            .buttonStyle(KahvehaneButtonStyle(kind: sent ? .wood : .brass, height: 30))
+            .frame(width: 84)
+            .disabled(sent)
         }
     }
 }

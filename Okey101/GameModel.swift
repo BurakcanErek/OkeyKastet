@@ -61,6 +61,7 @@ final class GameModel {
     var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
     /// Hızlı maç (ödüllü, reytingli) mı?
     var isRanked: Bool { onlineState?.isRanked ?? false }
+    var isPaired: Bool { onlineState?.paired == true && !isRanked }
     /// Bu turda daha kaç kez ek süre alınabilir.
     var extensionsLeft: Int { onlineState?.extensionsLeft ?? 0 }
     /// Şimdi çiple ek süre alınabilir mi (çevrimiçi, sıra bende, süre işliyor)?
@@ -738,11 +739,23 @@ final class GameModel {
         return zip(totals, outcome.scores).map(+)
     }
 
-    /// Toplamı en düşük olan(lar).
+    var standings: [KastetStanding] {
+        let scores = runningTotals
+        if isPaired { return KastetStanding.ordered(KastetTeams.totals(scores)) }
+        guard isRanked, let state = onlineState, matchResult?.practice != true else {
+            return KastetStanding.ordered(scores)
+        }
+        // Geçici olarak botun devraldığı oyuncu sıralamada kalır.
+        let bots = Set(state.isBot.indices.filter { state.isBot[$0] && !state.away[$0] })
+        // Tek insanlı alıştırmada, yerel oyundaki gibi tüm masa yarışır.
+        if scores.count - bots.count <= 1 { return KastetStanding.ordered(scores) }
+        return KastetStanding.ordered(scores, bots: bots, official: matchResult?.seatPlaces)
+    }
+
+    /// Başlık ve sonuç listesi aynı birincileri gösterir.
     var leaders: [Int] {
-        let totals = runningTotals
-        let best = totals.min() ?? 0
-        return totals.indices.filter { totals[$0] == best }
+        if isPaired { return KastetTeams.leaders(runningTotals) }
+        return standings.filter { $0.place == 1 }.map(\.id)
     }
 
     func newHand() {

@@ -79,8 +79,10 @@ final class OnlineSession {
     }
     #endif
 
-    func create() { connect(then: .create) }
-    func join(code: String) { connect(then: .join(code: code)) }
+    func create(paired: Bool = false) { connect(then: paired ? .createPaired : .create) }
+    func join(code: String, partnerInviteID: String? = nil) {
+        connect(then: .join(code: code, supportsPairs: true, partnerInviteID: partnerInviteID))
+    }
     func quickMatch() { connect(then: .quickMatch) }
 
     /// Hızlı maç sırasından çıkar.

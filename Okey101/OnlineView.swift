@@ -40,6 +40,9 @@ struct OnlineView: View {
     /// Mağaza sekmesi; nil: çip paketleri.
     @State private var shopKind: ShopKind? = .rack
     @State private var chipShop = ChipShop()
+    @State private var rewarded = RewardedChips()
+    @State private var offersAd = false
+    @Environment(\.scenePhase) private var scenePhase
     /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
     @State private var pendingPurchase: String?
     @FocusState private var editsName: Bool
@@ -54,6 +57,17 @@ struct OnlineView: View {
             } else {
                 FeltTable { content.padding(.horizontal, 36).padding(.vertical, 10) }
                     .transition(.opacity)
+                    .allowsHitTesting(rewarded.phase != .preparing && rewarded.phase != .showing)
+                if rewarded.phase == .preparing {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView().tint(Theme.brass)
+                        Text("Reklam hazırlanıyor…").font(Theme.display(16)).foregroundStyle(Theme.cream)
+                        Button("Vazgeç") { rewarded.cancel() }
+                            .buttonStyle(KahvehaneButtonStyle(height: 38))
+                    }
+                    .padding(20).frame(width: 245).woodPanel(cornerRadius: 16)
+                }
                 if case let .matching(players, botsAt) = session.phase {
                     MatchingPanel(players: players, botsAt: botsAt) { session.cancelMatch() }
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -103,7 +117,22 @@ struct OnlineView: View {
                 try? await Task.sleep(for: .seconds(15))
             }
         }
+        .onChange(of: scenePhase) { _, value in
+            if value == .active, session.phase == .idle {
+                Task { await rewarded.refresh(account) }
+            }
+        }
+        .task(id: account.accountID) {
+            guard RewardedChips.enabled else { return }
+            await rewarded.refresh(account)
+            while !Task.isCancelled, account.accountID != nil {
+                let wait = max(1, DailyCountdown.nextReset().timeIntervalSinceNow + 1)
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                await rewarded.refresh(account, reset: true)
+            }
+        }
         .onDisappear {
+            rewarded.cancel()
             session.disconnect()
             chipShop.stop()
         }
@@ -166,7 +195,7 @@ struct OnlineView: View {
                             InviteBanner(invite: invite) {
                                 dismissedInvites.insert(invite.id)
                                 withAnimation(.snappy(duration: 0.25)) { page = .home }
-                                session.join(code: invite.code)
+                                session.join(code: invite.code, partnerInviteID: invite.asPartner == true ? invite.id : nil)
                             } onDismiss: {
                                 withAnimation(.snappy(duration: 0.2)) { _ = dismissedInvites.insert(invite.id) }
                             }
@@ -211,7 +240,12 @@ struct OnlineView: View {
             }
             .frame(width: 110, alignment: .leading)
             Spacer()
-            Text(page.title).font(Theme.display(22)).foregroundStyle(Theme.brass)
+            if case let .lobby(lobby) = session.phase, lobby.paired == true {
+                Label("Eşli Kastet", systemImage: "person.2.fill")
+                    .font(Theme.display(22)).foregroundStyle(Theme.brass)
+            } else {
+                Text(page.title).font(Theme.display(22)).foregroundStyle(Theme.brass)
+            }
             Spacer()
             Color.clear.frame(width: 110, height: 32)
         }
@@ -338,7 +372,7 @@ struct OnlineView: View {
     }
 
     private func profileCard(_ profile: PlayerProfile) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: rewarded.available ? 6 : 12) {
             Button { withAnimation(.snappy(duration: 0.25)) { editsProfile = true } } label: {
                 HStack(spacing: 12) {
                     Avatar(name: profile.name, size: 52, style: profile.avatar, rating: profile.rating)
@@ -391,10 +425,34 @@ struct OnlineView: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
+            if rewarded.available {
+                adButton
+            }
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, rewarded.available ? 11 : 14)
         .woodPanel(cornerRadius: 16)
         .disabled(account.isBusy)
+    }
+
+    private var adButton: some View {
+        Button { offersAd = true } label: {
+            AdRewardLabel(rewarded: rewarded)
+        }
+        .buttonStyle(AdRewardStyle())
+        .disabled(rewarded.isBusy || rewarded.exhausted)
+        .alert(RewardedChips.demo ? "Test reklamı" : "Ekstra çip", isPresented: $offersAd) {
+            Button("Reklamı izle") { rewarded.watch(account) }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text(RewardedChips.demo
+                 ? "Google’ın test reklamı açılacak. \(Chips.adReward) çiplik ödül denemesi gerçek bakiyeni değiştirmez."
+                 : "Bir reklamı tamamla, \(Chips.adReward) çip kazan. Günde en fazla \(Chips.adsPerDay) kez. İzlemeden de oynamaya devam edebilirsin.")
+        }
+        .alert("Reklam ödülü", isPresented: Binding(get: { rewarded.notice != nil },
+                     set: { if !$0 { rewarded.notice = nil } })) {
+            Button("Tamam", role: .cancel) {}
+        } message: { Text(rewarded.notice ?? "") }
     }
 
     /// "Seviye 6" ve bir sonraki seviyeye ilerleme çubuğu.
@@ -449,7 +507,7 @@ struct OnlineView: View {
                     .foregroundStyle(Theme.brass)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Arkadaşlarınla oyna").font(Theme.display(18)).foregroundStyle(Theme.cream)
-                    Text("4 kişi dolunca başlar · çip ve reyting değişmez")
+                    Text("Özel masa · Maç ödülü ve reyting yok")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                 }
             }
@@ -481,16 +539,23 @@ struct OnlineView: View {
                 }
                 .transition(.opacity)
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: 7) {
                     Button { session.create() } label: {
-                        Label("Masa kur", systemImage: "plus")
+                        Label("Klasik", systemImage: "plus")
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                    .accessibilityLabel("Klasik masa kur")
+                    Button { session.create(paired: true) } label: {
+                        Label("Eşli 2×2", systemImage: "person.2.fill")
+                            .foregroundStyle(Theme.coral)
+                    }
+                    .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
+                    .accessibilityLabel("Eşli Kastet masası kur, ikiye iki")
                     Button {
                         withAnimation(.snappy(duration: 0.2)) { joinsByCode = true }
                         editsCode = true
                     } label: {
-                        Label("Koda katıl", systemImage: "number")
+                        Text("Koda katıl")
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
                 }
@@ -862,6 +927,13 @@ struct OnlineView: View {
                 Link("Gizlilik politikası", destination: Account.privacyURL)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.muted)
+                if RewardedChips.enabled {
+                    if rewarded.privacyOptions {
+                        textButton("Reklam gizliliği") { Task { await rewarded.showPrivacy() } }
+                    }
+                    Link("Reklam bildir", destination: Account.baseURL.appending(path: "destek"))
+                        .font(Theme.display(12, weight: .bold)).foregroundStyle(Theme.brassLight)
+                }
                 Spacer()
                 Button("Tamam", action: closeEditor)
                     .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 40))
@@ -938,6 +1010,10 @@ struct OnlineView: View {
     private func waitingRoom(_ lobby: OnlineLobby) -> some View {
         let isHost = lobby.seat == lobby.hostSeat
         let missing = lobby.names.filter { $0 == nil }.count
+        let paired = lobby.paired == true
+        let partner = KastetTeams.partner(of: lobby.seat)
+        let canInvitePartner = paired && (lobby.names[partner] == nil || lobby.bots?[partner] == true)
+        let order = paired ? [lobby.seat, partner, (lobby.seat + 1) % 4, (lobby.seat + 3) % 4] : Array(lobby.names.indices)
         return HStack(alignment: .top, spacing: 24) {
             VStack(spacing: 8) {
                 sectionTitle("Masa kodu")
@@ -945,7 +1021,7 @@ struct OnlineView: View {
                     .font(.system(size: 44, weight: .heavy, design: .rounded)).tracking(10)
                     .foregroundStyle(Theme.brassLight)
                     .textSelection(.enabled)
-                ShareLink(item: "Okey Kastet masama gel! Masa kodu: \(lobby.code)\nUygulama: https://apps.apple.com/app/id6841455806") {
+                ShareLink(item: (paired ? "Eşli Kastet masama gel!" : "Okey Kastet masama gel!") + " Masa kodu: \(lobby.code)\nUygulama: https://apps.apple.com/app/id6841455806") {
                     Label("Kodu paylaş", systemImage: "square.and.arrow.up")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.brass)
@@ -954,22 +1030,48 @@ struct OnlineView: View {
                     Text("Bağlantı koptu — yeniden bağlanılıyor…")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                 }
-                InviteFriendsList(account: account, code: lobby.code)
-                    .padding(.top, 6)
+                if paired {
+                    Text("Karşılıklı oturanlar eş olur. İki oyuncunun puanı toplanır. En düşük toplam kazanır.")
+                        .font(Theme.display(12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                InviteFriendsList(account: account, code: lobby.code, canInvitePartner: canInvitePartner)
+                    .id(lobby.code)
             }
             .frame(maxWidth: .infinity)
 
             VStack(alignment: .leading, spacing: 8) {
-                sectionTitle("Koltuklar")
-                ForEach(lobby.names.indices, id: \.self) { index in
+                sectionTitle(paired ? "Takımlar · 2’ye 2" : "Koltuklar")
+                ForEach(order, id: \.self) { index in
                     let isBot = lobby.bots.map { index < $0.count && $0[index] } ?? false
-                    HStack(spacing: 8) {
+                    let canChoose = paired && isHost && index != lobby.hostSeat && index != partner
+                    HStack(spacing: 6) {
+                        if paired {
+                            let ally = index == lobby.seat || index == partner
+                            Text(index == lobby.seat ? "Sen" : (index == partner ? "Eşin" : "Rakip"))
+                                .font(Theme.display(11, weight: .bold))
+                                .foregroundStyle(ally ? Theme.coral : Theme.brassLight)
+                                .frame(width: 43, height: 22)
+                                .background((ally ? Theme.coral : Theme.brass).opacity(0.14), in: Capsule())
+                        }
                         if let seatName = lobby.names[index] {
                             Avatar(name: seatName, size: 24, style: lobby.avatars[index])
-                            Text(index == lobby.seat ? "\(seatName) (sen)" : seatName)
+                            Text(!paired && index == lobby.seat ? "\(seatName) (sen)" : seatName)
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                             if index == lobby.hostSeat {
                                 Image(systemName: "crown.fill").font(.system(size: 11)).foregroundStyle(Theme.brass)
+                            }
+                            if canChoose {
+                                Spacer(minLength: 0)
+                                Button("Eş seç") { session.send(.choosePartner(seat: index)) }
+                                    .font(Theme.display(11, weight: .bold))
+                                    .foregroundStyle(Theme.coral)
+                                    .padding(.horizontal, 8).frame(height: 25)
+                                    .background(Theme.coral.opacity(0.12), in: Capsule())
+                                    .accessibilityLabel("\(seatName) ile eş ol")
                             }
                             if isBot {
                                 Text("BOT")
@@ -986,7 +1088,7 @@ struct OnlineView: View {
                                     .accessibilityLabel("\(seatName) botunu kaldır")
                                 }
                             } else if isHost, index != lobby.hostSeat {
-                                Spacer(minLength: 0)
+                                if !canChoose { Spacer(minLength: 0) }
                                 Button { kickCandidate = (index, seatName) } label: {
                                     Image(systemName: "person.crop.circle.badge.xmark")
                                         .font(.system(size: 18)).foregroundStyle(Theme.muted)
@@ -995,7 +1097,8 @@ struct OnlineView: View {
                             }
                         } else {
                             Image(systemName: "person.crop.circle.dashed").font(.system(size: 20)).foregroundStyle(Theme.muted)
-                            Text("Boş — arkadaşın bekleniyor").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
+                            Text(paired ? "Boş koltuk" : "Boş — arkadaşın bekleniyor")
+                                .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
                             Spacer(minLength: 0)
                             if isHost {
                                 Button { session.send(.addBot(seat: index)) } label: {
@@ -1011,20 +1114,24 @@ struct OnlineView: View {
                     }
                     .frame(height: 26)
                 }
-                if isHost, lobby.bots?.contains(true) == true {
+                if !paired, isHost, lobby.bots?.contains(true) == true {
                     Text("Arkadaşın katılırsa bir botun yerine oturur.")
                         .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 6)
                 if isHost {
                     handStepper
-                    Button { session.send(.start(handCount: handCount)) } label: {
-                        Label(missing == 0 ? "Oyunu başlat" : "\(missing) oyuncu bekleniyor",
-                              systemImage: missing == 0 ? "play.fill" : "hourglass")
+                    if missing == 0 {
+                        Button { session.send(.start(handCount: handCount)) } label: {
+                            Label(paired ? "Eşli oyunu başlat" : "Oyunu başlat", systemImage: "play.fill")
+                        }
+                        .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
+                    } else {
+                        Label("\(missing) oyuncu bekleniyor", systemImage: "hourglass")
+                            .font(Theme.display(14, weight: .bold)).foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity).frame(height: 46)
+                            .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 46))
-                    .disabled(missing > 0)
-                    .opacity(missing > 0 ? 0.55 : 1)
                 } else {
                     Text(missing == 0 ? "Masa sahibinin oyunu başlatması bekleniyor…"
                                       : "Masa dolunca oyun başlayabilir (\(missing) kişi eksik).")
@@ -1086,6 +1193,88 @@ struct OnlineView: View {
 }
 
 // MARK: - Parçalar
+
+private struct AdRewardLabel: View {
+    let rewarded: RewardedChips
+    private let ink = Color(hex: 0x092F38)
+
+    private var detail: String {
+        if rewarded.exhausted { return "Günlük reklam hakkın doldu" }
+        return "\(Chips.adsPerDay - rewarded.used) hakkın kaldı"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if rewarded.isBusy {
+                ProgressView().tint(Theme.cream).frame(width: 32, height: 32)
+            } else if rewarded.exhausted {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 29)).foregroundStyle(Theme.coral)
+                    .frame(width: 32, height: 32)
+            } else {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white).offset(x: 1)
+                    .frame(width: 32, height: 32)
+                    .background(ink, in: Circle())
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rewarded.label).font(Theme.display(15))
+                if !rewarded.isBusy {
+                    Text(detail).font(Theme.display(11, weight: .bold))
+                        .foregroundStyle(rewarded.exhausted ? Theme.muted : ink.opacity(0.85))
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !rewarded.exhausted && !rewarded.isBusy {
+                HStack(spacing: 4) {
+                    ChipIcon(size: 19)
+                    Text("+\(Chips.adReward)").font(Theme.display(17).monospacedDigit())
+                    Text("çip").font(Theme.display(12, weight: .bold))
+                }
+                .foregroundStyle(Theme.brassLight)
+                .padding(.horizontal, 9)
+                .frame(height: 32)
+                .background(ink, in: Capsule())
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .foregroundStyle(rewarded.exhausted || rewarded.isBusy ? Theme.cream : ink)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(rewarded.label))
+        .accessibilityValue(Text(accessibleValue))
+    }
+
+    private var accessibleValue: String {
+        if rewarded.isBusy { return "" }
+        if rewarded.exhausted { return detail }
+        let reward = RewardedChips.demo ? "Deneme ödülü, gerçek bakiyen değişmez" : "\(Chips.adReward) çip kazan"
+        return "\(reward). Bugün \(detail)."
+    }
+}
+
+private struct AdRewardStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let colors = enabled ? [Color(hex: 0x91F9D1), Color(hex: 0x3ED6CE)] : [Theme.woodPanel, Theme.wood]
+        configuration.label
+            .background {
+                shape.fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .shadow(color: enabled ? Color(hex: 0x147875) : .clear, radius: 0, y: configuration.isPressed ? 0 : 3)
+            }
+            .overlay(shape.strokeBorder(enabled ? .white.opacity(0.55) : Theme.woodEdge, lineWidth: 1))
+            .contentShape(shape)
+            .brightness(configuration.isPressed ? -0.07 : 0)
+            .offset(y: configuration.isPressed && !reduceMotion ? 2 : 0)
+    }
+}
 
 /// Mağaza kartındaki çip yığınları: `size` 0 en küçük paket; büyüdükçe sütun ve yükseklik artar.
 private struct ChipPile: View {

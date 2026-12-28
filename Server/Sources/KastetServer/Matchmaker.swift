@@ -89,8 +89,8 @@ actor Matchmaker {
     private func start(_ group: [Waiting]) async {
         let rated = group.count > 1
         let room = await rooms.create(ranked: true)
-        for (seat, waiting) in group.enumerated() {
-            await waiting.client.entered(room, seat: seat)
+        for waiting in group {
+            await waiting.client.entered(room)
         }
         _ = await room.startRanked(group.map { ($0.profile, $0.client) }, rated: rated)
     }

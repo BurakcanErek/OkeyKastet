@@ -1,4 +1,4 @@
-# App Store sayfa metinleri (Türkçe)
+# Okey Kastet 1.0.4 · App Store sayfa metinleri (Türkçe)
 
 Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → güncel sürüm sayfasına girilir.
 
@@ -14,15 +14,20 @@ Taş atmak yok, masa herkesin
 Taş atmak yok! Okey Kastet'te yerdeki bütün taşlar ortak: perleri böl, birleştir, yeniden kur, elindeki her taşı yere indir. Botlara karşı ya da arkadaşlarınla oyna.
 
 ## Anahtar kelimeler (100, virgülle, boşluksuz)
-101,yüzbir,rami,taş,ıstaka,isteka,masa,oyunu,çevrimiçi,sohbet,per,seri,çift,türk,dörtlü,çok,oyunculu
+101,yüzbir,rami,taş,ıstaka,masa,oyunu,çevrimiçi,sohbet,per,seri,çift,eşli,takım,arkadaş
 
 ## Açıklama (4000)
-Okey Kastet, bildiğin okey taşlarıyla oynanan, tamamen yeni bir oyun. Taş atmak yok: sıran geldiğinde ya yere per açar ya da ortadan taş çekersin. Asıl ustalık masada. Yere açılan bütün taşlar herkesin; perleri bölüp birleştirerek yerdeki taşları yeniden düzenleyebilir, elindeki taşlara yer açabilirsin.
+Masada siyah 5, 6, 7 ve 8 var. Elinde de kırmızı ve mavi 5 kaldı. Siyah 5’i al, elindeki iki taşla yeni bir grup kur. Masada 6, 7, 8 serisi hâlâ geçerli. Tek hamlede bitirdin!
+
+Okey Kastet’te taş atmak yok. Yere açılan taşlar herkesin. Sıran gelince yeni bir per açabilir, masadaki perleri bölüp birleştirebilir ya da ortadan taş çekebilirsin.
+
+EŞLİ KASTET
+Çevrimiçi ekranda Eşli 2×2 ile bir arkadaş masası kur. Arkadaşını eş olarak çağır ya da masaya katılan birini eş seç. Karşındaki oyuncuyla aynı takımdasın. Sen bitirip −50 yazdığında eşinin elinde 30 puan kalırsa takımınıza −20 yazılır. Son elde toplamı en düşük olan takım kazanır.
 
 NASIL OYNANIR
 • 106 taş, herkese 14'er taş. Gösterge okeyi belirler.
-• Seri (aynı renk, art arda), grup (aynı sayı, farklı renk) ve 26 seri açıldıktan sonra çift.
-• Yerdeki siyah 5-6-7-8'den 5'i alıp kendi kırmızı ve mavi 5'inle grup kur; hamleni bitirdiğinde masadaki her per geçerli olsun yeter.
+• Aynı renkte ardışık taşlarla seri, aynı sayıdaki farklı renklerle grup kur. 26 seri açıldıktan sonra çift de açabilirsin.
+• Hamlen bittiğinde masadaki bütün perler geçerli olmalı.
 • Elini ilk bitiren −50 yazar, ötekiler elinde kalanı yazar. Eller sonunda en düşük toplam kazanır.
 • Bütün kurallar oyunun içindeki kural rehberinde.
 
@@ -32,22 +37,29 @@ NASIL OYNANIR
 • İpucu, tek dokunuşla seri ve çift dizme, skor tablosu.
 
 ÇEVRİMİÇİ
-• Hızlı maç: gerçek oyuncularla ücretsiz eşleş, reytingini yükselt, ilk ikiye çip ödülü. Bekleyen yoksa masa botlarla başlar.
-• Arkadaş masası: 4 harfli kodla arkadaşlarını davet et, boş koltuklara bot oturt, el sayısını sen seç.
+• Hızlı maçta ücretsiz eşleş. Başka oyuncularla oynadığında derecene göre çip kazanabilirsin. Yalnızca botlarla oynarsan alıştırma yaparsın.
+• Klasik veya eşli arkadaş masasına dört harfli kodla arkadaşlarını davet et. Boş koltuklara bot oturt, el sayısını sen seç.
 • Reyting ve 1–10 arası seviyeler, genel sıralama.
 • Arkadaş listesi, davetler ve mesajlaşma.
-• Masada sohbet ve hazır tepkiler, her gün hediye çip.
+• Masada sohbet ve hazır tepkiler.
+• Her gün profilinden 500 çiplik hediyeni al.
 • Mağazada farklı ıstaka görünümleri.
 • Apple ile giriş ya da hesap açmadan misafir olarak oyna.
 
 ADİL VE GÜVENLİ
 • Taşları sunucu dağıtır, hamleleri sunucu denetler.
-• Kaba sözler süzülür; oyuncuları şikayet edebilir ve engelleyebilirsin.
-• Reklam yok, takip yok.
+• Kaba sözler süzülür. Oyuncuları şikâyet edebilir ve engelleyebilirsin.
+• Oyun sırasında reklam çıkmaz. Profilinde reklam sunulduğunda izlemeyi seçebilirsin. Tamamladığın her reklam için 100 çip kazanırsın. Günlük sınır üç reklamdır.
 
-Çipler yalnızca oyun içinde kullanılır; paraya çevrilemez, başkasına aktarılamaz ve gerçek bir değeri yoktur.
+Çipler yalnızca oyun içinde kullanılır. Paraya çevrilemez ve başka oyunculara aktarılamaz.
 
-## Bu sürümdeki yenilikler (1.0.3)
+## Bu sürümdeki yenilikler (1.0.4)
+• Eşli Kastet geldi! Arkadaş masasında eşini seç ve ikiye iki oyna. İkinizin toplam puanı rakip takımdan düşükse kazanırsınız.
+• Maç sonunda kupayı kimin aldığını ve kendi sıranı tek bakışta görebilirsin. Eşit puan alan oyuncular aynı sırayı paylaşır.
+• Günlük hediye artık 500 çip. Hediyeni almak için reklam izlemen gerekmez.
+• Daha fazla çip istersen profilinde sunulan reklamları izleyebilirsin. Tamamladığın her reklam 100 çip kazandırır. Günde en fazla üç kez ödül alabilirsin.
+
+## Önceki sürüm yenilikleri (1.0.3)
 • Masa sohbeti: oyun sırasında masadakilerle yazışabilirsin. Kaba sözler gizlenir; bir oyuncuyu susturabilir ya da şikayet edebilirsin.
 • Tepki ve mesaj balonları artık masadaki taşların üstünü kapatmıyor.
 • "Hadi ama" tepkisinin yerini "Seri lütfen" aldı.
@@ -61,6 +73,7 @@ ADİL VE GÜVENLİ
 
 ## Diğer alanlar
 - Destek adresi: https://okeykastet.up.railway.app/destek
+- Pazarlama adresi (Marketing URL): https://okeykastet.up.railway.app/destek
 - Gizlilik politikası: https://okeykastet.up.railway.app/gizlilik
 - Kategori: Oyunlar → Masa Oyunu (1.0.3'ten itibaren ikincil alt kategori yok; 1.0.2'ye kadar: Kart)
 - Telif hakkı: 2026 Burak Can Erek

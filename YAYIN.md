@@ -1,5 +1,14 @@
 # Yayın kontrol listesi
 
+## 1.0.4 (11) hazırlığı
+
+- [ ] App Store Connect’te [Okey Kastet](https://appstoreconnect.apple.com/apps/6841455806/distribution/ios/version/deliverable) için 1.0.4 taslağını kontrol et. [Mağaza metinleri](AppStore/metin.md) ve aşağıdaki inceleme notunu bu sürüme kaydet. Destek ve pazarlama adreslerini ayrı alanlara gir. Mevcut iPhone ve iPad görsellerindeki ödül tutarlarına bak.
+- [ ] Reklam içeriğini yaş derecelendirmesinde **Advertising** alanında belirt. Sohbet ve oyuncu içerikleriyle ilgili yanıtları koru. Gizlilik beyanını aşağıdaki tabloyla ve arşivin gizlilik raporuyla karşılaştır.
+- [ ] Eşli mod ile günlük 500 çip için sunucu güncellemesini uygun zamanda yayımla. 28 Aralık’ta yalnızca AdMob değişiklikleri yayımlandı. Canlı sunucuda eski istemciyle klasik masayı, yeni istemciyle eşli masa ve günlük hediye tutarını doğrula.
+- [ ] AdMob izin mesajlarını ve reklam filtrelerini kontrol et. Test reklamında iptal, tam izleme, limit ve hata durumlarını dene. Günlük hediye için reklam gerekmemeli. Test reklamı gerçek bakiyeyi değiştirmemeli.
+- [ ] Arşiv alındığında 1.0.4 (11) numarasını, uygulama ve SDK gizlilik dosyalarını ve Release reklam kimliklerini kontrol et. TestFlight’ta maç sonunda birinciyi, eşitliği ve oyuncunun kendi sırasını dene.
+- [ ] Mağazada geliştirici web sitesi göründükten sonra AdMob’da uygulama doğrulamasını yeniden başlat.
+
 ## Sunucu ortam değişkenleri
 
 | Değişken | Ne için | Örnek |
@@ -11,6 +20,7 @@
 | `APPLE_KEY_ID` | " | `ABC123DEFG` |
 | `APPLE_PRIVATE_KEY` | .p8 dosyasının içeriği (satır sonları `\n` olabilir) | `-----BEGIN PRIVATE KEY-----\n…` |
 | `APP_APPLE_ID` | App Store Connect'teki sayısal uygulama kimliği (gerçek satışları doğrulamak için) | `6740000000` |
+| `ADMOB_REWARDED_UNIT_ID` | Ödül doğrulaması için tam birim kimliği | `ca-app-pub-4711758304938274/6519817367` |
 | `APPLE_ROOT_CERTS` | Apple kök sertifikalarının klasörü (Docker imajında indirilir) | `AppleRootCerts` |
 
 ### Railway kurulumu
@@ -77,31 +87,64 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
 
 - **Gizlilik politikası adresi:** `https://okeykastet.up.railway.app/gizlilik`
 - **Destek adresi (Support URL):** `https://okeykastet.up.railway.app/destek`
+- **Pazarlama adresi (Marketing URL)** olarak `https://okeykastet.up.railway.app/destek` gir. Mağaza sayfasında “Geliştirici Web Sitesi” bağlantısının görünmesi AdMob doğrulaması için gerekli.
 - **Hesap silme:** Çevrimiçi → profil kartı → Hesabımı sil (Kural 5.1.1(v)).
 - **İnceleme notu** (App Review Information → Notes; inceleyen tek başına deneyebilsin diye):
-  > Offline mode (Çevrimdışı) is played against bots and needs no account.
-  > Online: tap "Misafir olarak devam et" (Continue as guest) to play without signing in. New accounts start with chips.
-  > Quick match (Hızlı maç): if no other players are waiting, the table starts with bots after 10 seconds, so the full
-  > game can be tested alone. With only bots it is a practice game (no chips or rating change).
-  > Private table (Arkadaş masası): the host can add bots to empty seats and start.
-  > Table chat (speech bubble button next to 😊 at the table): free text to the other players at that table only.
-  > Profanity is masked on the server, blocked players never receive each other's messages, and any player can
-  > be muted or reported from the chat panel (people icon) or by long-pressing a message.
-  > Quick match is free to enter: no chips are wagered or lost. The top two players receive a fixed chip reward.
-  > Chips are only spent on cosmetic racks and extra turn time. They are virtual, cannot be cashed out or
-  > transferred, and have no real-world value. There is no betting and no chance-based reward in the app.
+  > No login credentials are required. Choose “Çevrimdışı” for offline play against bots. For online play, tap “Çevrimiçi” and “Misafir olarak devam et” to continue as a guest.
+  >
+  > To test 2v2 alone, choose “Eşli 2×2” under “Arkadaşlarınla oyna”. Tap “+ Bot” in each empty seat, then “Eşli oyunu başlat”. Opposite seats form a team. The lower combined score wins. Private games do not affect rating or award chips.
+  >
+  > “Hızlı maç” fills empty seats with bots after 10 seconds. A solo match against bots is practice. With other players, rewards depend on rank and the number of human players. Entry is free. Chips cannot be wagered, transferred or redeemed for money. They buy cosmetic items and extra turn time.
+  >
+  > In “Profil”, the daily gift grants 500 chips without ads. When available, “Reklam izle” offers an optional rewarded ad. A completed ad grants 100 chips after server verification, up to three times a day. No ads interrupt gameplay. Tap the avatar to access “Reklam bildir” to report an ad or “Hesabımı sil” to delete the account.
+  >
+  > The server filters profanity. Players can mute or report other players in table chat and block users in messaging.
 - **Şifreleme (Export Compliance):** yalnızca HTTPS/WSS → standart şifreleme, muaf. Info'ya
   `ITSAppUsesNonExemptEncryption = NO` eklenebilir.
 
-### Uygulama gizliliği (App Privacy) yanıtları
-- **Takip (tracking):** Hayır.
-- Toplanan veriler — hepsi **kullanıcıyla ilişkili**, amaç yalnızca **Uygulama işlevselliği**, takip için değil:
+### Ödüllü reklamlar
+
+- Okey Kastet (iOS, App Store 6841455806) için [AdMob reklam birimi](https://admob.google.com/v2/apps/2078485801/adunits/6519817367/edit) “Okey Kastet - Ekstra Çip” olarak kayıtlı. Ödül `100`, türü `chip`. Reklam kapsülleri kapalı.
+- Railway’deki `ADMOB_REWARDED_UNIT_ID` ile iOS Release kimliği aynı olmalı. Uygulama yalnızca oturum açıldığında sunucudan eşleşen birim kimliğini alırsa ödül teklifini gösterir. Sunucuda bu değişkeni kaldırmak yeni ödül biletlerini ve doğrulamayı kapatır.
+- AdMob sunucu tarafı doğrulama adresi `https://okeykastet.up.railway.app/admob/ssv` olarak kaydedildi. Google'ın imzalı konsol testi 28 Aralık 2026'da geçti. Tekrar denemek için özel veriye `verify` yaz. Bu değer imza kontrolünden geçer ve kimseye çip vermez.
+- Xcode’da Okey101 hedefinin Release uygulama kimliği `ca-app-pub-4711758304938274~2078485801`. Debug yalnızca Google test reklamını gösterir ve gerçek çip vermez.
+- [app-ads.txt](https://okeykastet.up.railway.app/app-ads.txt) düz metin olarak `google.com, pub-4711758304938274, DIRECT, f08c47fec0942fa0` satırını döndürmeli. Mağazada pazarlama adresi yayımlandıktan sonra AdMob’da uygulamayı doğrula ve inceleme durumunu kontrol et. [Google kurulum kılavuzu](https://support.google.com/admob/answer/9363762?hl=tr)
+- 1.0.3 sürümünde yalnızca destek URL’si kayıtlı ve Marketing URL alanı kilitli. Sonraki sürümün tüm mağaza dillerine pazarlama adresini ekle. Yeni sürüm mağazada göründüğünde [AdMob uygulama doğrulamasını](https://admob.google.com/v2/apps/2078485801/verify) yeniden çalıştır.
+- Türkiye saatiyle günlük üç tamamlanmış reklam sınırı uygulanır. 500 çiplik günlük hediye bağımsızdır. Reklam açılmadan hemen önce sunucunun ürettiği bilet Google’a özel veri olarak verilir.
+- Yayından önce AdMob'daki Gizlilik ve mesajlaşma ayarlarını, yaşa uygun içerik filtrelerini ve destek sayfasındaki reklam bildirim bağlantısını kontrol et. Testlerde canlı reklamları kullanma.
+- [Google iOS kurulumu](https://developers.google.com/admob/ios/quick-start) · [Sunucu doğrulaması](https://developers.google.com/admob/ios/ssv) · [İzin yönetimi](https://developers.google.com/admob/ios/privacy)
+
+### Uygulama gizliliği (App Privacy)
+
+- Reklam isteği kişiselleştirme kapalı şekilde çalışır. Reklamı izlemek veya ödül almak takip iznine bağlı değildir. Yayından önce gerçek SDK ve hesap ayarlarına göre takip ve veri kullanım beyanlarını kontrol et.
+- Oyun işlevleri için hesapla ilişkili veriler
   - **İletişim bilgileri → Ad** (oyuncu adı; Apple'dan gelen ad ilk girişte öneri olarak kullanılır)
   - **Tanımlayıcılar → Kullanıcı kimliği** (hesap kimliği, Apple kullanıcı numarası)
   - **Kullanıcı içeriği → Oyun içeriği** (çip, reyting, oyun sayıları, ıstakalar)
-  - **Kullanıcı içeriği → Diğer kullanıcı içeriği** (arkadaş sohbeti mesajları, şikayet edilen mesajlar)
+  - **Kullanıcı içeriği → E-postalar veya Kısa Mesajlar** (saklanan arkadaş mesajları ve şikâyete eklenen mesajlar)
+  - **Kullanıcı içeriği → Diğer kullanıcı içeriği** (oyuncuların yazdığı diğer serbest metinler)
+  - Oyun içi arkadaş listesini Apple’ın **Contacts** tanımındaki sosyal bağlantılar açısından değerlendir. Uygulama telefon rehberini okumuyor.
   - **Satın almalar → Satın alma geçmişi** (çip paketleri; işlem numarası tekrar sayılmasın diye saklanır)
-- Toplanmayanlar: e-posta, konum, kişiler, reklam verisi, tanılama, analiz.
+- Reklam SDK’sının etkisini [Google’ın App Store veri açıklamaları](https://developers.google.com/admob/ios/privacy/data-disclosure) ve Xcode gizlilik raporuyla incele. Yaklaşık konum, cihaz tanımlayıcıları, reklam ve kullanım verileri, tanılama ve üçüncü taraf reklam amaçlarını App Store Connect beyanlarına yansıt. Reklamlı sürümde mağaza açıklamasını ve gizlilik politikasını birlikte güncelle.
+
+#### SDK dosyalarında bildirilen veri türleri
+
+Google Mobile Ads 13.13.0 ile UMP 3.1.0 dosyalarının birleşik özeti aşağıda. Bu tablo [Apple’ın gizlilik sorularını](https://developer.apple.com/app-store/app-privacy-details/) yanıtlarken kullanılan bir kontrol listesi. Yayından önce seçili SDK ayarları ve uygulamanın kendi sunucusunda tuttuğu reklam ödülü kayıtlarıyla karşılaştır.
+
+| Veri türü | SDK’da kimlikle ilişkili | SDK’da takip | SDK’ların belirttiği amaçlar |
+|---|---|---|---|
+| Yaklaşık konum | Evet | Hayır | Üçüncü taraf reklamları, geliştirici reklamları, analiz, uygulama işlevi |
+| Cihaz kimliği | Evet | Evet | Üçüncü taraf reklamları, geliştirici reklamları, analiz |
+| Ürün etkileşimi | Evet | Hayır | Üçüncü taraf reklamları, geliştirici reklamları, analiz, uygulama işlevi |
+| Reklam verileri | Evet | Hayır | Üçüncü taraf reklamları, geliştirici reklamları, analiz |
+| Çökme verileri | Hayır | Hayır | Analiz |
+| Performans verileri | Hayır | Hayır | Üçüncü taraf reklamları, geliştirici reklamları, analiz, uygulama işlevi |
+| Diğer tanılama verileri | Hayır | Hayır | Üçüncü taraf reklamları, geliştirici reklamları, analiz |
+
+Uygulamada kişiselleştirme ve yayıncının birinci taraf kimliği kapalı. ATT izni istenmiyor. Cihaz kimliği satırını gerçek veri akışıyla doğrula. Takip yapılacaksa izin verilmeden önce takip başlamamalı. Ödül bileti, işlem numarası ve tarih hesapla ilişkili. Reklam verilerinde uygulama işlevi amacını da değerlendir.
+
+Uygulamanın PrivacyInfo.xcprivacy dosyasındaki CA92.1, oyunun kendi tercihleri ve kayıtları için kullandığı UserDefaults erişimini açıklar. SDK dosyaları arşivde ayrıca bulunmalı.
+
 - **Yaş derecelendirmesi:** *Simüle kumar* "Yok". Bireysel geliştirici hesabı simüle kumarlı uygulama
   yayınlayamaz (1.0 bu yüzden 2.3.6 ile durduruldu). Bu yüzden hızlı maçta bahis yok (giriş ücretsiz, ilk ikiye
   sabit ödül), şans çarkı kaldırıldı. Çip ile bahis ya da şansa dayalı ödül eklenirse derecelendirme değişir ve

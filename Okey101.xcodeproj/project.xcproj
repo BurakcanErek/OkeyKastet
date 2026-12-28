@@ -10,6 +10,21 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/googleads/swift-package-manager-google-mobile-ads.git",
+      "version": {
+        "up-to-next-major-version": "13.13.0",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git",
+      "version": {
+        "up-to-next-major-version": "3.1.0",
+      },
+    },
+  ],
   "files": [
     { "kind": "folder", "path": "Okey101", "target-membership": [ "Okey101" ] },
     { "kind": "folder", "path": "OkeyEngine/Sources/OkeyEngine", "target-membership": [ "Okey101" ] },
@@ -32,12 +47,28 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "package": "swift-package-manager-google-mobile-ads",
+          "product-name": "GoogleMobileAds",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-package-manager-google-user-messaging-platform",
+          "product-name": "GoogleUserMessagingPlatform",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
+        "ADMOB_APP_ID[config=Release]": "ca-app-pub-4711758304938274~2078485801",
+        "ADMOB_REWARDED_UNIT_ID[config=Release]": "ca-app-pub-4711758304938274/6519817367",
+        "ADMOB_APP_ID[config=Debug]": "ca-app-pub-3940256099942544~1458002511",
+        "ADMOB_REWARDED_UNIT_ID[config=Debug]": "ca-app-pub-3940256099942544/1712485313",
+        "OTHER_LDFLAGS": "$(inherited) -ObjC",
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "CODE_SIGN_ENTITLEMENTS": "Support/Okey101.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "10",
+        "CURRENT_PROJECT_VERSION": "11",
         "DEVELOPMENT_TEAM": "N8DWNK8AVL",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
@@ -51,7 +82,7 @@
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks",
-        "MARKETING_VERSION": "1.0.3",
+        "MARKETING_VERSION": "1.0.4",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.burakcanerek.okeykastet",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SDKROOT": "iphoneos",

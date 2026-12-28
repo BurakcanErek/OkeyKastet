@@ -51,6 +51,7 @@ actor Room {
     let hostSeat = 0
     /// Hızlı maç: ödüllü ve reytingli; bekleme odası yok. Eksik koltuklarda bot oynar (çip ve reyting almaz).
     let isRanked: Bool
+    let isPaired: Bool
     private let ledger: Ledger
     /// Oyun sonu çip/reyting hesabı yapıldı mı?
     private var settled = false
@@ -84,21 +85,43 @@ actor Room {
     /// Herkes kopunca masa bu kadar açık kalır.
     private static let emptyGraceTime: Duration = .seconds(180)
 
-    init(code: String, ranked: Bool, ledger: Ledger, onEmpty: @escaping @Sendable () async -> Void) {
+    init(code: String, ranked: Bool, paired: Bool, ledger: Ledger, onEmpty: @escaping @Sendable () async -> Void) {
         self.code = code
         isRanked = ranked
+        isPaired = paired && !ranked
         self.ledger = ledger
         self.onEmpty = onEmpty
     }
 
     // MARK: - Koltuklar
 
-    /// Boş bir koltuğa oturtur; boş koltuk yoksa bekleme odasındaki bir botun yerini alır.
+    /// Eş seçilince koltuklar değişebilir. Bağlantının yerini her işlemde
+    /// masa üzerinde buluruz. Eski soket yeni koltuk sahibinin adına oynayamaz.
+    private func position(of client: Client) -> Int? {
+        seats.firstIndex { $0?.client === client }
+    }
+
+    func availablePartnerSeat(for player: UUID) -> Int? {
+        guard isPaired, game == nil, let inviter = seats.firstIndex(where: { $0?.player == player }) else { return nil }
+        let opposite = KastetTeams.partner(of: inviter)
+        return seats[opposite]?.isHuman == true ? nil : opposite
+    }
+
+    /// Eş davetinde yalnızca çağıranın karşısına oturulur. Diğer katılımlarda
+    /// önce boş koltuklar, sonra bot koltukları kullanılır.
     /// Oyun başladıysa ya da masa insanlarla doluysa nil. Dönen anahtar yeniden bağlanmak içindir.
-    func sit(_ profile: SeatProfile, client: Client) -> (seat: Int, token: String)? {
-        guard game == nil, !isRanked,
-              let index = seats.firstIndex(where: { $0 == nil }) ?? seats.firstIndex(where: { $0?.isHuman == false })
-        else { return nil }
+    func sit(_ profile: SeatProfile, client: Client, partnerOf inviter: UUID? = nil) -> (seat: Int, token: String)? {
+        guard game == nil, !isRanked, !kicked.contains(profile.id),
+              !seats.contains(where: { $0?.player == profile.id }) else { return nil }
+        let index: Int
+        if let inviter {
+            guard let target = availablePartnerSeat(for: inviter) else { return nil }
+            index = target
+        } else {
+            guard let target = seats.firstIndex(where: { $0 == nil }) ?? seats.firstIndex(where: { $0?.isHuman == false })
+            else { return nil }
+            index = target
+        }
         let token = UUID().uuidString
         seats[index] = Seat(name: profile.name, avatar: profile.avatar, client: client, player: profile.id, token: token,
                             card: profile.card)
@@ -128,7 +151,7 @@ actor Room {
     func rejoin(token: String, player: UUID, client: Client) async -> Int? {
         guard let index = seats.firstIndex(where: { $0?.token == token }), var seat = seats[index],
               seat.player == player else { return nil }
-        if let old = seat.client, old !== client { await old.roomClosed() }
+        let old = seat.client
         seat.client = client
         seat.timeouts = 0
         seats[index] = seat
@@ -140,12 +163,14 @@ actor Room {
         } else {
             changed()
         }
+        // Koltuğu güncellemeden önce beklemek eş seçimiyle yarışabilir.
+        if let old, old !== client { await old.roomClosed() }
         return index
     }
 
     /// Bir bağlantı koltuktan ayrıldı. `deliberate`: oyuncu kendisi çıktı; değilse bağlantı koptu.
-    func leave(seat index: Int, client: Client, deliberate: Bool) async {
-        guard var seat = seats[index], seat.client === client else { return }
+    func leave(client: Client, deliberate: Bool) async {
+        guard let index = position(of: client), var seat = seats[index] else { return }
         seat.client = nil
         if game == nil {
             if deliberate {
@@ -224,7 +249,7 @@ actor Room {
             guard let seat, let client = seat.client else { continue }
             client.send(.lobby(OnlineLobby(code: code, seat: index, names: names, hostSeat: hostSeat,
                                            avatars: seats.map { $0?.avatar ?? 0 }, token: seat.token ?? "",
-                                           bots: bots)))
+                                           bots: bots, paired: isPaired ? true : nil)))
         }
     }
 
@@ -234,8 +259,8 @@ actor Room {
     func isKicked(_ player: UUID) -> Bool { kicked.contains(player) }
 
     /// Masa sahibi bekleme odasındaki bir oyuncuyu çıkarır.
-    func kick(seat target: Int, by seat: Int) async {
-        guard seat == hostSeat, target != hostSeat, game == nil, !isRanked, seats.indices.contains(target),
+    func kick(seat target: Int, by client: Client) async {
+        guard position(of: client) == hostSeat, target != hostSeat, game == nil, !isRanked, seats.indices.contains(target),
               let removed = seats[target], let player = removed.player else { return }
         kicked.insert(player)
         seats[target] = nil
@@ -255,7 +280,8 @@ actor Room {
 
     // MARK: - Hamleler
 
-    func handle(_ message: ClientMessage, from seat: Int) {
+    func handle(_ message: ClientMessage, from client: Client) {
+        guard let seat = position(of: client) else { return }
         if case let .react(index) = message {
             react(index, from: seat)
             return
@@ -267,6 +293,14 @@ actor Room {
             if wasAway { changed() }
         }
         switch message {
+        case let .choosePartner(target):
+            let opposite = KastetTeams.partner(of: hostSeat)
+            guard isPaired, game == nil, seat == hostSeat, seats.indices.contains(target),
+                  target != hostSeat, target != opposite, seats[target] != nil,
+                  lobbyGrace[target] == nil, lobbyGrace[opposite] == nil else { return }
+            seats.swapAt(target, opposite)
+            sendLobby()
+
         case let .start(count):
             guard seat == hostSeat, game == nil, !isRanked else { return }
             // Arkadaş masası dört koltuk dolunca başlar; masa sahibi boş koltuklara bot ekleyebilir.
@@ -328,7 +362,7 @@ actor Room {
             self.game = game
             changed()
 
-        case .auth, .create, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react, .addBots, .addBot, .removeBot,
+        case .auth, .create, .createPaired, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react,
              .kick, .extendTurn, .chat:
             break
         }
@@ -370,7 +404,7 @@ actor Room {
                 turnTimeLeft: timeLeft, turnLimit: Self.seconds(turnTotal),
                 avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
                 seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }),
-                extensionsLeft: TurnTime.maxPerTurn - turnExtensions)
+                extensionsLeft: TurnTime.maxPerTurn - turnExtensions, paired: isPaired ? true : nil)
             client.send(.state(state))
         }
     }
@@ -394,8 +428,8 @@ actor Room {
 
     /// Süzülmüş sohbet mesajını masadaki insanlara iletir; gönderenle arasında engel olanlara gitmez.
     /// Mesaj hamle sayılmaz. Çok sık yazan oyuncunun mesajı sessizce düşer.
-    func chat(_ text: String, from seat: Int, hiddenFrom blocked: Set<UUID>) {
-        guard var sender = seats[seat], sender.isHuman else { return }
+    func chat(_ text: String, from client: Client, hiddenFrom blocked: Set<UUID>) {
+        guard let seat = position(of: client), var sender = seats[seat], sender.isHuman else { return }
         let now = ContinuousClock.now
         sender.chatTimes.removeAll { $0.duration(to: now) > .seconds(60) }
         if let last = sender.chatTimes.last, last.duration(to: now) < .seconds(TableChat.cooldown) { return }
@@ -445,15 +479,15 @@ actor Room {
     private var turnTotal: Duration = Room.turnLimit
 
     /// Bu koltuk şimdi ek süre alabilir mi? Alabiliyorsa oyuncunun hesabı.
-    func extensionPayer(seat: Int) -> UUID? {
-        guard let game, !game.isOver, game.current == seat, turnDeadline != nil,
+    func extensionPayer(client: Client) -> UUID? {
+        guard let seat = position(of: client), let game, !game.isOver, game.current == seat, turnDeadline != nil,
               turnExtensions < TurnTime.maxPerTurn, let player = seats[seat], !player.isBot else { return nil }
         return player.player
     }
 
     /// Ek süreyi ekler (çip alınmış olmalı). Tur bu arada bittiyse false: çip geri verilmeli.
-    func extendTurn(seat: Int) -> Bool {
-        guard extensionPayer(seat: seat) != nil, let deadline = turnDeadline, let turn = turnKey else { return false }
+    func extendTurn(client: Client) -> Bool {
+        guard extensionPayer(client: client) != nil, let deadline = turnDeadline, let turn = turnKey else { return false }
         turnExtensions += 1
         turnTotal += .seconds(TurnTime.extraSeconds)
         startTurnTask(until: deadline.advanced(by: .seconds(TurnTime.extraSeconds)), turn: turn)
@@ -546,7 +580,12 @@ actor Room {
 
     private func deliver(_ results: [Int: MatchResult]) {
         for (index, result) in results {
-            seats[index]?.client?.send(.result(result))
+            // Puanı iyi olsa bile bilerek ayrılan oyuncunun derecesini sunucu belirler.
+            var local = result
+            if result.practice != true {
+                local.seatPlaces = seats.indices.map { results[($0 + index) % seats.count]?.place }
+            }
+            seats[index]?.client?.send(.result(local))
         }
     }
 }

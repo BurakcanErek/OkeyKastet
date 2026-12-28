@@ -190,15 +190,21 @@ struct TableView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "list.number").foregroundStyle(Theme.brass)
-                    Text("Skor").foregroundStyle(Theme.muted)
-                    Text("\(model.totals[GameModel.human])").monospacedDigit().foregroundStyle(Theme.cream)
+                    if model.isPaired {
+                        let totals = KastetTeams.totals(model.runningTotals)
+                        Text("Biz \(totals[0])").foregroundStyle(Theme.coral)
+                        Text("Rakip \(totals[1])").foregroundStyle(Theme.brassLight)
+                    } else {
+                        Text("Skor").foregroundStyle(Theme.muted)
+                        Text("\(model.totals[GameModel.human])").monospacedDigit().foregroundStyle(Theme.cream)
+                    }
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.muted)
                 }
                 .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .woodPanel(cornerRadius: 10, highlighted: showsScores)
             }
-            .accessibilityLabel("Skor tablosu")
+            .accessibilityLabel(model.isPaired ? "Takım puanları" : "Skor tablosu")
         }
         .frame(height: 34)
     }
@@ -774,7 +780,7 @@ private struct PlayerCard: View {
     }
 }
 
-/// Karşıdaki rakip: üst şeritte küçük bir hap.
+/// Karşıdaki oyuncu eşli masada takım arkadaşındır.
 private struct TopPlayerPill: View {
     let model: GameModel
     let drag: DragController
@@ -785,8 +791,12 @@ private struct TopPlayerPill: View {
         let isTurn = model.game.current == player && !model.game.isOver
         HStack(spacing: 8) {
             Avatar(name: model.names[player], size: 26, active: isTurn, style: model.avatars[player], rating: model.profiles[player]?.rating)
-            Text(model.names[player]).font(.system(size: 12, weight: .bold))
-            if let rating = model.profiles[player]?.rating {
+            Text(model.names[player]).font(.system(size: 12, weight: .bold)).lineLimit(1)
+            if model.isPaired {
+                Label("Eşin", systemImage: "person.2.fill")
+                    .font(Theme.display(11, weight: .bold)).foregroundStyle(Theme.coral)
+                    .fixedSize()
+            } else if let rating = model.profiles[player]?.rating {
                 RatingTag(rating: rating)
             }
         }
@@ -807,17 +817,48 @@ private struct TopPlayerPill: View {
 
 // MARK: - El sonu
 
+/// Yerel koltuk 0 daima biziz. Aynı etiket hem el sonunda hem de maç boyunca kullanılır.
+private struct TeamLabel: View {
+    let model: GameModel
+    let side: Int
+    var scores: [Int]? = nil
+
+    var body: some View {
+        let partner = KastetTeams.partner(of: side)
+        let color = side == 0 ? Theme.coral : Theme.brassLight
+        HStack(spacing: 9) {
+            Text(side == 0 ? "Biz" : "Rakip")
+                .font(Theme.display(12)).foregroundStyle(color)
+                .frame(width: 53, height: 27)
+                .background(color.opacity(0.13), in: Capsule())
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach([side, partner], id: \.self) { player in
+                    HStack(spacing: 6) {
+                        Avatar(name: model.names[player], size: 19, style: model.avatars[player])
+                        Text(player == GameModel.human ? "Sen" : model.names[player])
+                            .font(Theme.display(12, weight: .bold)).lineLimit(1)
+                        if let scores {
+                            Text("\(scores[player])").monospacedDigit().foregroundStyle(Theme.muted)
+                                .font(Theme.display(12, weight: .semibold))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct ScoreOverlay: View {
     let model: GameModel
     let outcome: KastetOutcome
     let onExit: () -> Void
     let onRestart: (() -> Void)?
-    @State private var appeared = false
     @Environment(\.requestReview) private var requestReview
 
     /// Oyunu kazandı ya da hızlı maçta ilk ikiye girdi: puan istemek için iyi an.
     private var happyEnd: Bool {
         guard model.isGameOver else { return false }
+        if model.isPaired { return model.leaders == [0, 2] }
         if let result = model.matchResult { return result.place <= 2 }
         return model.leaders.contains(GameModel.human)
     }
@@ -825,43 +866,18 @@ private struct ScoreOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.5).ignoresSafeArea()
-            VStack(spacing: 12) {
+            VStack(spacing: 9) {
                 VStack(spacing: 3) {
-                    Text(title).font(Theme.display(20)).foregroundStyle(Theme.brass)
-                    if model.isGameOver {
-                        Text("Son el: " + handResult).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
-                    }
+                    Text(title).font(Theme.display(21)).foregroundStyle(Theme.brassLight)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     if model.isGameOver && model.isRanked {
-                        matchResult.padding(.top, 4)
+                        matchResult.padding(.top, 2)
                     }
                 }
-                Grid(horizontalSpacing: 24, verticalSpacing: 7) {
-                    GridRow {
-                        Text("Oyuncu")
-                        Text("Bu el")
-                        Text("Toplam")
-                    }
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.muted)
-                    ForEach(0..<4, id: \.self) { player in
-                        let leading = model.isGameOver && model.leaders.contains(player)
-                        GridRow {
-                            HStack(spacing: 6) {
-                                Avatar(name: model.names[player], size: 22, style: model.avatars[player], rating: model.profiles[player]?.rating)
-                                Text(model.names[player])
-                            }
-                            .gridColumnAlignment(.leading)
-                            Text("\(outcome.scores[player])")
-                            Text("\(model.runningTotals[player])")
-                        }
-                        .font(.system(size: 14, weight: leading ? .heavy : .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(leading ? Theme.brassLight : Theme.cream)
-                        // Satırlar sırayla kayarak gelir.
-                        .opacity(appeared ? 1 : 0)
-                        .offset(x: appeared ? 0 : -14)
-                        .animation(.snappy.delay(0.15 + 0.08 * Double(player)), value: appeared)
-                    }
-                }
+                standings
                 if model.isGameOver {
                     HStack(spacing: 12) {
                         Button("Ana menü", action: onExit)
@@ -873,24 +889,94 @@ private struct ScoreOverlay: View {
                     }
                     .frame(width: 260)
                 } else {
-                    Text("El \(model.handNumber) / \(model.handCount) · En düşük toplam kazanır")
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
                     Button("Sonraki el") { model.newHand() }
                         .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 38))
                         .frame(width: 180)
                 }
             }
-            .padding(.horizontal, 28).padding(.vertical, 20)
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .frame(maxWidth: model.isPaired ? 496 : 430)
             .background(RoundedRectangle(cornerRadius: 18).fill(Theme.wood))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.woodEdge, lineWidth: 1.5))
             .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
         }
-        .onAppear { appeared = true }
         .task(id: happyEnd) {
             guard happyEnd, ReviewGate.shouldAsk() else { return }
             try? await Task.sleep(for: .seconds(1.5))
             requestReview()
         }
+    }
+
+    private var standings: some View {
+        let hand = model.isPaired ? KastetTeams.totals(outcome.scores) : outcome.scores
+        return VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Text("Sıra").frame(width: 52)
+                Text(model.isPaired ? "Takım" : "Oyuncu").frame(maxWidth: .infinity, alignment: .leading)
+                if model.handCount > 1 { Text("Bu el").frame(width: 54, alignment: .trailing) }
+                Text(model.handCount > 1 ? "Toplam" : "Puan").frame(width: 64, alignment: .trailing)
+            }
+            .font(Theme.display(12, weight: .bold)).foregroundStyle(Theme.muted)
+            .padding(.leading, 6).padding(.trailing, 14)
+            ForEach(model.standings) { row in
+                resultRow(row, hand: hand[row.id])
+            }
+        }
+    }
+
+    private func resultRow(_ row: KastetStanding, hand: Int) -> some View {
+        let first = row.place == 1
+        let name = model.names[row.id]
+        let mine = row.id == GameModel.human
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                if first { Image(systemName: "trophy.fill").font(.system(size: 14)).accessibilityHidden(true) }
+                if let place = row.place {
+                    Text("\(place).").font(Theme.display(17))
+                        .accessibilityLabel("\(place). sıra")
+                } else {
+                    Text("Bot").font(Theme.display(12))
+                }
+            }
+            .frame(width: 52, height: 24)
+            .foregroundStyle(first ? Theme.wood : Theme.muted)
+            .background(first ? Theme.brassLight : .clear, in: Capsule())
+
+            if model.isPaired {
+                TeamLabel(model: model, side: row.id, scores: outcome.scores)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 8) {
+                    Avatar(name: name, size: 22, style: model.avatars[row.id], rating: model.profiles[row.id]?.rating)
+                        .accessibilityHidden(true)
+                    Text(name).font(Theme.display(15, weight: first ? .heavy : .semibold))
+                        .foregroundStyle(first ? Theme.brassLight : (mine ? Theme.coral : Theme.cream))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    if mine && name != "Sen" {
+                        Text("Sen").font(Theme.display(11)).fixedSize()
+                            .foregroundStyle(Theme.coral)
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(Theme.coral.opacity(0.15), in: Capsule())
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if model.handCount > 1 {
+                Text("\(hand)").font(Theme.display(14, weight: .semibold))
+                    .foregroundStyle(Theme.muted).frame(width: 54, alignment: .trailing)
+                    .accessibilityLabel("Bu el \(hand) puan")
+            }
+            Text("\(row.total)").font(Theme.display(first ? 19 : 16))
+                .frame(width: 64, alignment: .trailing)
+                .accessibilityLabel("Toplam \(row.total) puan")
+        }
+        .monospacedDigit()
+        .foregroundStyle(first ? Theme.brassLight : Theme.cream)
+        .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 4)
+        .background(first ? Theme.brass.opacity(0.16) : Theme.woodPanel, in: shape)
+        .overlay(shape.strokeBorder(first ? Theme.brass.opacity(0.8) : .clear, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     /// Hızlı maç sonucu: sıra, çip ve reyting değişimi.
@@ -923,12 +1009,27 @@ private struct ScoreOverlay: View {
     private var title: String {
         if model.isGameOver {
             let leaders = model.leaders
-            if leaders == [GameModel.human] { return "Oyunu kazandın!" }
-            if leaders.count == 4 { return "Oyun bitti — berabere" }
-            if leaders.count > 1 { return "Oyun bitti — berabere: " + leaders.map { model.names[$0] }.joined(separator: ", ") }
-            return "Oyun bitti — \(model.names[leaders[0]]) kazandı"
+            if model.isPaired {
+                if leaders.count == 4 { return "Takımlar berabere" }
+                return leaders.contains(GameModel.human) ? "Takımın kazandı!" : "Rakip takım kazandı"
+            }
+            if leaders.count > 1 {
+                return leaders.contains(GameModel.human) ? "Birinciliği paylaştın!" : "Birincilik paylaşıldı"
+            }
+            guard let winner = leaders.first else { return "Oyun bitti" }
+            return winner == GameModel.human ? "Birinci oldun!" : "\(model.names[winner]) birinci oldu"
         }
         return handResult
+    }
+
+    private var subtitle: String {
+        if !model.isGameOver { return "El \(model.handNumber) / \(model.handCount) · En düşük toplam önde" }
+        if model.handCount > 1 { return "Son el · " + handResult }
+        if model.isRanked && model.standings.contains(where: { $0.place == nil }) {
+            return "En düşük puan kazanır · Botlar sıralamaya dahil değil"
+        }
+        if outcome.winner == nil { return "Kimse bitiremedi · En düşük puan kazanır" }
+        return model.isPaired ? "En düşük toplamı yapan takım kazanır" : "En düşük puan kazanır"
     }
 
     /// Bu elin nasıl bittiği.
@@ -1326,12 +1427,12 @@ private struct ScoreBoard: View {
     let onClose: () -> Void
 
     var body: some View {
-        let totals = model.totals
-        let history = model.handHistory
+        let totals = model.isPaired ? KastetTeams.totals(model.totals) : model.totals
+        let history = model.isPaired ? model.handHistory.map(KastetTeams.totals) : model.handHistory
         // Kayıttan devam ya da masaya dönüş: kaydı olmayan eller tek sütunda.
-        let missing = zip(totals, history.reduce([0, 0, 0, 0]) { zip($0, $1).map(+) }).map(-)
+        let missing = zip(totals, history.reduce(Array(repeating: 0, count: totals.count)) { zip($0, $1).map(+) }).map(-)
         let hasMissing = missing.contains { $0 != 0 }
-        let order = (0..<4).sorted { (totals[$0], $0) < (totals[$1], $1) }
+        let order = totals.indices.sorted { (totals[$0], $0) < (totals[$1], $1) }
         let best = totals.min() ?? 0
 
         ZStack {
@@ -1354,7 +1455,7 @@ private struct ScoreBoard: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     Grid(alignment: .center, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {
-                            Text("Oyuncu").gridColumnAlignment(.leading)
+                            Text(model.isPaired ? "Takım" : "Oyuncu").gridColumnAlignment(.leading)
                             if hasMissing { Text("Önceki") }
                             ForEach(history.indices, id: \.self) { index in
                                 Text("\(model.handNumber - history.count + index). el")
@@ -1367,15 +1468,19 @@ private struct ScoreBoard: View {
                         ForEach(order, id: \.self) { player in
                             let leading = totals[player] == best
                             GridRow {
-                                HStack(spacing: 8) {
-                                    Text("\(order.firstIndex(of: player)! + 1)")
-                                        .font(.system(size: 11, weight: .heavy))
-                                        .foregroundStyle(leading ? Theme.wood : Theme.muted)
-                                        .frame(width: 20, height: 20)
-                                        .background(Circle().fill(leading ? Theme.brass : .clear))
-                                    Avatar(name: model.names[player], size: 24, style: model.avatars[player], rating: model.profiles[player]?.rating)
-                                    Text(player == GameModel.human ? "\(model.names[player]) (sen)" : model.names[player])
-                                        .lineLimit(1)
+                                if model.isPaired {
+                                    TeamLabel(model: model, side: player)
+                                } else {
+                                    HStack(spacing: 8) {
+                                        Text("\(order.firstIndex(of: player)! + 1)")
+                                            .font(.system(size: 11, weight: .heavy))
+                                            .foregroundStyle(leading ? Theme.wood : Theme.muted)
+                                            .frame(width: 20, height: 20)
+                                            .background(Circle().fill(leading ? Theme.brass : .clear))
+                                        Avatar(name: model.names[player], size: 24, style: model.avatars[player], rating: model.profiles[player]?.rating)
+                                        Text(player == GameModel.human ? "\(model.names[player]) (sen)" : model.names[player])
+                                            .lineLimit(1)
+                                    }
                                 }
                                 if hasMissing { Text("\(missing[player])").foregroundStyle(Theme.muted) }
                                 ForEach(history.indices, id: \.self) { index in
@@ -1390,7 +1495,7 @@ private struct ScoreBoard: View {
                     }
                     .padding(.horizontal, 4)
                 }
-                Text(history.isEmpty && !hasMissing
+                Text(model.isPaired ? "Eşlerin puanları toplanır. En düşük toplamı yapan takım kazanır." : history.isEmpty && !hasMissing
                      ? "İlk el sürüyor; eller bittikçe puanlar burada birikir. En düşük toplam kazanır."
                      : "En düşük toplam kazanır; eli bitiren eksi puan alır, ötekilere elinde kalan taşlar yazılır.")
                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)

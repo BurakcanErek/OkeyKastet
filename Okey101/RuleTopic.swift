@@ -16,6 +16,12 @@ struct RuleTopic: Identifiable {
             "Bitiren −50 yazar; diğerleri ellerinde kalan sayıların toplamını yazar. Okey 25 sayılır.",
             "Belirlenen el sayısı sonunda toplamı en düşük olan kazanır.",
         ]),
+        RuleTopic(title: "Eşli Kastet", icon: "person.2.fill", summary: "Arkadaş masasında ikiye iki oyna", lines: [
+            "Çevrimiçi ekranda Eşli 2×2 ile masa kur. Bir arkadaşını eş olarak çağırabilir ya da masaya katılan birini Eş seç ile karşına alabilirsin.",
+            "Karşındaki oyuncu eşin. Herkes yalnızca kendi ıstakasını görür. Sıra ve per kuralları aynıdır.",
+            "Takım puanınız ikinizin puanlarının toplamıdır. Örneğin sen bitirirsen ve eşinde 30 puan kalırsa bu el takımınıza −20 yazılır.",
+            "Son elin ardından toplamı düşük olan takım kazanır. Puanlar eşitse maç berabere biter.",
+        ]),
         RuleTopic(title: "Taşlar ve okey", icon: "square.stack.3d.up", summary: "106 taş, 14'er dağıtılır; gösterge okeyi belirler", lines: [
             "106 taş: 4 renk, 1'den 13'e, her taştan iki tane ve 2 sahte okey. Herkese 14 taş dağıtılır.",
             "Gösterge yalnızca okeyi belirler: göstergenin aynı renkte bir üstü okeydir (13'ün üstü 1).",

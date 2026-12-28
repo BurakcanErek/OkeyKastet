@@ -61,6 +61,13 @@ Sayfadaki kurallar aynen alınmıştır. Sayfanın belirtmediği konular **Ev ku
 - **Ev kuralı:** ortadaki taşlar bitince çekmek pas sayılır. Dört oyuncu art arda pas geçerse el kapanır;
   kimse −50 almaz, herkes elinde kalanı yazar.
 
+## Eşli Kastet (arkadaş masası)
+
+- Masa sahibi **Eşli 2×2** ile özel masa kurar. Karşılıklı oturanlar takım olur. Her oyuncu yalnızca kendi ıstakasını görür.
+- Boş veya botlu karşı koltuğa arkadaşını **Eş olarak çağır** ile davet edebilirsin. Kabul anında koltuk dolmuşsa davetli başka koltuğa geçirilmez. Masa sahibi oyun başlamadan **Eş seç** ile takımları değiştirebilir.
+- Ortak masanın, hamlelerin ve el bitişinin kuralları değişmez. Puanlar takım içinde toplanır. Örneğin bitirenin −50 puanı ile eşinde kalan 30 puan, o el için −20 eder. El kapanırsa dört oyuncu da kendi elinde kalan puanı yazar.
+- Son el dahil en düşük toplamlı takım kazanır. Eşitlikte oyun berabere biter. Özel masalarda maç ödülü ve reyting değişimi yoktur.
+
 ## Oyun sonu
 
 - Belirlenen el sayısı sonunda toplam cezası en az olan kazanır.

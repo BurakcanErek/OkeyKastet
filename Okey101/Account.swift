@@ -182,9 +182,10 @@ final class Account {
     }
 
     /// Arkadaşı özel masaya çağırır; başarılıysa true.
-    func inviteFriend(_ id: String, code: String) async -> Bool {
+    func inviteFriend(_ id: String, code: String, asPartner: Bool = false) async -> Bool {
         await request({
-            try await self.call("POST", "friends/invite", body: FriendInvite(id: id, code: code), as: Nothing.self)
+            let invite = FriendInvite(id: id, code: code, asPartner: asPartner ? true : nil)
+            return try await self.call("POST", "friends/invite", body: invite, as: Nothing.self)
         }) != nil
     }
 
@@ -249,6 +250,13 @@ final class Account {
     func claimDaily() async {
         await request { try await self.call("POST", "me/daily", as: PlayerProfile.self) }
             .map { profile = $0 }
+    }
+
+    /// İstemci bakiyeyi artıramaz. Reklam tamamlandığında Google'ın
+    /// sunucuya ilettiği doğrulanmış işlem beklenir.
+    func adStatus(ticket: String? = nil, issue: Bool = false) async throws -> AdRewardStatus {
+        let path = "me/rewarded" + (ticket.map { "?ticket=\($0)" } ?? "")
+        return try await call(issue ? "POST" : "GET", path, as: AdRewardStatus.self)
     }
 
     /// Profili sunucudan tazeler (ör. masadan dönünce).

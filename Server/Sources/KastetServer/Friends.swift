@@ -53,16 +53,23 @@ struct AddFriends: AsyncMigration {
 actor InviteBox {
     private struct Entry {
         let invite: TableInvite
+        let sender: UUID
         let expires: Date
     }
 
     private var inbox: [UUID: [Entry]] = [:]
     static let lifetime: TimeInterval = 120
 
-    func add(_ invite: TableInvite, to player: UUID) {
-        var entries = live(player).filter { $0.invite.from != invite.from }
-        entries.append(Entry(invite: invite, expires: .now.addingTimeInterval(Self.lifetime)))
+    func add(_ invite: TableInvite, from sender: UUID, to player: UUID) {
+        var entries = live(player).filter { $0.sender != sender }
+        entries.append(Entry(invite: invite, sender: sender, expires: .now.addingTimeInterval(Self.lifetime)))
         inbox[player] = entries
+    }
+
+    func partner(for player: UUID, inviteID: String, code: String) -> UUID? {
+        live(player).first {
+            $0.invite.id == inviteID && $0.invite.code == code && $0.invite.asPartner == true
+        }?.sender
     }
 
     func invites(for player: UUID) -> [TableInvite] {
@@ -109,6 +116,7 @@ extension Player {
 /// - `GET /leaderboard` → `Leaderboard`
 struct FriendRoutes: RouteCollection {
     let invites: InviteBox
+    let rooms: Rooms
     static let maxFriends = 100
 
     func boot(routes: RoutesBuilder) throws {
@@ -207,8 +215,13 @@ struct FriendRoutes: RouteCollection {
         guard let other = UUID(uuidString: body.id), let row = try await relation(me, other, on: req.db), row.accepted else {
             throw Abort(.forbidden, reason: "Yalnızca arkadaşlarını çağırabilirsin.")
         }
+        if body.asPartner == true {
+            guard let room = await rooms.find(body.code), await room.availablePartnerSeat(for: me) != nil else {
+                throw Abort(.conflict, reason: "Eş koltuğu artık uygun değil.")
+            }
+        }
         await invites.add(TableInvite(id: UUID().uuidString, from: player.name, avatar: player.avatar,
-                                      code: body.code.uppercased()), to: other)
+                                      code: body.code.uppercased(), asPartner: body.asPartner), from: me, to: other)
         return .noContent
     }
 

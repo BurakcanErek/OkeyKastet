@@ -46,7 +46,9 @@ final class FlightController {
             case .myTurn:
                 playLater(.turn, after: delay + duration)
             case let .handEnded(winner):
-                let won = winner == GameModel.human
+                let won = model.isPaired
+                    ? (model.isGameOver ? model.leaders == [0, 2] : winner == 0 || winner == 2)
+                    : winner == GameModel.human
                 playLater(won ? .win : .lay, after: delay + duration + 0.1)
                 if won { Haptics.success() }
             case .error:
