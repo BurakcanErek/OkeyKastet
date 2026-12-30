@@ -60,6 +60,7 @@ actor Client {
             return
         }
         if case let .auth(token) = message {
+            guard account == nil else { return }
             guard let player = try? await Player.find(token: token, on: services.database()), let id = player.id else {
                 send(.failure("Oturum geçersiz; yeniden giriş yap."))
                 return
@@ -75,6 +76,12 @@ actor Client {
         guard let account else {
             send(.failure("Önce giriş yap."))
             return
+        }
+        if room == nil, await services.matchmaker.isWaiting(self) {
+            switch message {
+            case .leave, .cancelMatch: break
+            default: return
+            }
         }
         switch message {
         case .create, .createPaired:
@@ -103,10 +110,24 @@ actor Client {
                 }
             }
             await sit(at: found, as: profile, partnerOf: inviter)
-        case .quickMatch:
-            guard room == nil, let player = await player(account), let id = player.id else { return }
-            await services.matchmaker.join(SeatProfile(id: id, name: player.name, avatar: player.avatar, card: player.card),
-                                           client: self)
+        case .quickMatch, .quickPaired:
+            guard room == nil, let profile = await profile(account) else { return }
+            await services.matchmaker.join(profile, client: self, paired: message == .quickPaired)
+        case let .invitePaired(friendID):
+            guard room == nil, let target = UUID(uuidString: friendID),
+                  await canPair(account, with: target), let friend = await player(target),
+                  let profile = await profile(account) else {
+                send(.failure("Eşli maça yalnızca arkadaşını davet edebilirsin."))
+                return
+            }
+            await services.matchmaker.invite(profile, client: self, to: target, name: friend.name)
+        case let .acceptPaired(inviteID):
+            guard room == nil, let sender = await services.matchmaker.inviter(inviteID, for: account),
+                  await canPair(account, with: sender), let profile = await profile(account) else {
+                send(.failure("Bu eşli maç daveti artık geçerli değil."))
+                return
+            }
+            await services.matchmaker.accept(inviteID, by: profile, client: self)
         case .cancelMatch:
             await services.matchmaker.leave(self)
         case let .rejoin(code, token):
@@ -189,6 +210,15 @@ actor Client {
             group.filter(\.$blocker == id).filter(\.$blocked == id)
         }.all()) ?? []
         return Set(blocks.map { $0.blocker == id ? $0.blocked : $0.blocker })
+    }
+
+    private func canPair(_ player: UUID, with friend: UUID) async -> Bool {
+        guard player != friend else { return false }
+        let db = services.database()
+        do {
+            guard try await areFriends(player, friend, on: db) else { return false }
+            return try await !isBlocked(between: player, friend, on: db)
+        } catch { return false }
     }
 
     private func profile(_ id: UUID) async -> SeatProfile? {

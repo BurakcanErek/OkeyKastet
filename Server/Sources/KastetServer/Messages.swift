@@ -244,14 +244,15 @@ struct MessageRoutes: RouteCollection {
         req.logger.warning("Şikayet: \(other) — \(body.reason)")
         return .noContent
     }
-
-    private func areFriends(_ a: UUID, _ b: UUID, on db: Database) async throws -> Bool {
-        try await Friendship.query(on: db).filter(\.$accepted == true).group(.or) { group in
-            group.group(.and) { $0.filter(\.$requester == a).filter(\.$addressee == b) }
-            group.group(.and) { $0.filter(\.$requester == b).filter(\.$addressee == a) }
-        }.first() != nil
-    }
 }
+
+func areFriends(_ a: UUID, _ b: UUID, on db: Database) async throws -> Bool {
+    try await Friendship.query(on: db).filter(\.$accepted == true).group(.or) { group in
+        group.group(.and) { $0.filter(\.$requester == a).filter(\.$addressee == b) }
+        group.group(.and) { $0.filter(\.$requester == b).filter(\.$addressee == a) }
+    }.first() != nil
+}
+
 
 /// İki oyuncudan biri ötekini engellemiş mi?
 func isBlocked(between a: UUID, _ b: UUID, on db: Database) async throws -> Bool {

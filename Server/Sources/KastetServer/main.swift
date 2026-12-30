@@ -34,12 +34,12 @@ await AppleAccount.configure(app)
 
 let ledger = Ledger(database: { app.db })
 let rooms = Rooms(ledger: ledger)
-let services = Services(rooms: rooms, invites: InviteBox(), matchmaker: Matchmaker(rooms: rooms, ledger: ledger), database: { app.db })
+let services = Services(rooms: rooms, invites: InviteBox(), matchmaker: Matchmaker(rooms: rooms), database: { app.db })
 
 app.get("health") { _ in "ok" }
 try app.register(collection: AccountRoutes())
 try app.register(collection: LegalRoutes())
-try app.register(collection: FriendRoutes(invites: services.invites, rooms: rooms))
+try app.register(collection: FriendRoutes(invites: services.invites, rooms: rooms, matchmaker: services.matchmaker))
 try app.register(collection: MessageRoutes(limiter: MessageLimiter()))
 try app.register(collection: ChipRoutes(sales: ChipSales(logger: app.logger)))
 try app.register(collection: AdRewardRoutes())

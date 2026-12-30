@@ -49,11 +49,24 @@ struct TeamTests {
 
     @Test func pairMessagesRoundTrip() throws {
         let commands: [ClientMessage] = [.createPaired, .join(code: "AKEL", supportsPairs: true, partnerInviteID: "abc"),
-                                         .choosePartner(seat: 3)]
+                                         .choosePartner(seat: 3), .quickMatch, .quickPaired,
+                                         .invitePaired(friendID: "f"), .acceptPaired(inviteID: "a")]
         for command in commands {
             #expect(try JSONDecoder().decode(ClientMessage.self, from: JSONEncoder().encode(command)) == command)
         }
         let invite = TableInvite(id: "abc", from: "Ayşe", avatar: 3, code: "AKEL", asPartner: true)
         #expect(try JSONDecoder().decode(TableInvite.self, from: JSONEncoder().encode(invite)) == invite)
+    }
+
+    @Test func pairedInvitesAreSeparateFromPrivateTables() throws {
+        let json = Data(#"{"code":"ABCD","friends":[],"incoming":[],"outgoing":[],"invites":[],"unread":{}}"#.utf8)
+        var friends = try JSONDecoder().decode(FriendsResponse.self, from: json)
+        #expect(friends.quickInvites == nil)
+        friends.quickInvites = [QuickInvite(id: "key", from: "Deniz", avatar: 2)]
+        let decoded = try JSONDecoder().decode(FriendsResponse.self, from: JSONEncoder().encode(friends))
+        #expect(decoded.quickInvites?.first?.id == "key")
+        #expect(decoded.invites.isEmpty)
+        let old = try JSONDecoder().decode(ClientMessage.self, from: Data(#"{"quickMatch":{}}"#.utf8))
+        #expect(old == .quickMatch)
     }
 }

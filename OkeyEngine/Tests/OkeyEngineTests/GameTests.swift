@@ -175,6 +175,63 @@ struct KastetMoveTests {
 
 @Suite("Kastet botu")
 struct KastetBotTests {
+    @Test(arguments: KastetBotLevel.allCases)
+    func fullHandWithEmptyPilePasses(level: KastetBotLevel) throws {
+        let values = [1, 2, 4, 5, 7, 8]
+        let hand = (0..<2).flatMap { _ in
+            values.map { k(.blue, $0) } + values.dropLast().map { k(.black, $0) }
+        }
+        var g = game(hands: [hand], pile: [])
+        #expect(g.players[0].hand.count == KastetGame.maxHand)
+        #expect(!g.hasSimplePlay(0))
+        #expect(g.canPass && !g.canDraw)
+        try KastetBot.playTurn(&g, level: level)
+        #expect(g.current == 1)
+        #expect(g.consecutivePasses == 1)
+        #expect(g.players[0].hand == hand)
+    }
+
+    @Test(arguments: [24, 25])
+    func mediumStartsBorrowingAt24(pileCount: Int) throws {
+        let run = (5...9).map { k(.black, $0) }
+        let hand = [k(.yellow, 5), k(.blue, 5)]
+        var g = game(hands: [run + [k(.red, 1)], hand], pile: (0..<pileCount).map { _ in k(.blue, 3) })
+        try g.play(table: [run])
+        try KastetBot.playTurn(&g, level: .medium)
+        if pileCount == 24 {
+            #expect(g.outcome?.winner == 1)
+            #expect(g.table.count == 2)
+            #expect(g.pile.count == 24)
+        } else {
+            #expect(g.players[1].hand.count == 3)
+            #expect(g.table.count == 1)
+            #expect(g.pile.count == 24)
+        }
+    }
+
+    @Test func mediumStopsAfterAnOrdinaryPlay() throws {
+        let run = (5...9).map { k(.black, $0) }
+        let pair = [k(.yellow, 5), k(.blue, 5)]
+        var g = game(hands: [run + [k(.red, 1)], pair + [k(.black, 10)]])
+        try g.play(table: [run])
+        try KastetBot.playTurn(&g, level: .medium)
+        #expect(g.players[1].hand == pair)
+        #expect(g.table.count == 1)
+    }
+
+    @Test(arguments: KastetBotLevel.allCases)
+    func borrowingLimitPerLevel(level: KastetBotLevel) throws {
+        let starts = [1, 5, 9]
+        let runs = starts.map { start in (start..<(start + 4)).map { k(.black, $0) } }
+        let hand = starts.flatMap { [k(.yellow, $0), k(.blue, $0)] }
+        var g = game(hands: [runs.flatMap { $0 } + [k(.red, 1)], hand], pile: [])
+        try g.play(table: runs)
+        try KastetBot.playTurn(&g, level: level)
+        let added = level == .easy ? 0 : level == .medium ? 2 : 3
+        #expect(g.table.count == 3 + added)
+        #expect(g.players[1].hand.count == 6 - 2 * added)
+    }
+
     @Test func botUsesTableSpares() throws {
         let t = (5...9).map { k(.black, $0) }
         var g = game(hands: [t + [k(.yellow, 1)], [k(.black, 7), k(.yellow, 13)]])

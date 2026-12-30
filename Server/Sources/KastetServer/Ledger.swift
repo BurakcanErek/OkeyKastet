@@ -5,9 +5,10 @@ import OkeyEngine
 /// Hızlı maçın çip ve reyting hesabı (veritabanında).
 ///
 /// - Giriş ücretsizdir; kimseden çip alınmaz.
-/// - Sonuç: gerçek oyuncular arasında en düşük toplam birinci olur. Sıraya göre `Chips.rewards(forHumans:)` ödülü verilir;
+/// - Tekli: kendi hamlesini yapan oyuncular arasında en düşük toplam birinci olur. Sıraya göre `Chips.rewards(forHumans:)` ödülü verilir;
 ///   berabere kalanlar ödülleri eşit bölüşür. Masadan bilerek kalkan oyuncu sonuncu sayılır.
-/// - Reyting: oyuncular ikişer ikişer karşılaştırılır (Elo, K = 32).
+/// - Eşli: masadaki dört puan takım toplamlarına katılır. Ödül yalnızca oynayan hesaplar içindir.
+/// - Elo (K = 32) tekli maçta oyuncuları, eşli maçta takım ortalamalarını karşılaştırır.
 struct Ledger: Sendable {
     let database: @Sendable () -> Database
 
@@ -15,6 +16,7 @@ struct Ledger: Sendable {
         let seat: Int
         let player: UUID
         let total: Int
+        let didPlay: Bool
         let forfeited: Bool
     }
 
@@ -34,31 +36,64 @@ struct Ledger: Sendable {
     }
 
     /// Sıraları hesaplar, çip ve reytingi işler. Koltuk sırasına göre sonuçlar döner.
-    /// Yalnızca gerçek oyuncular gelir (botlar çip ve reyting almaz); pay tablosu oyuncu sayısına göredir.
-    /// `rated` false ise (tek oyunculu alıştırma) hiçbir şey işlenmez, yalnızca sıra döner.
-    func settle(_ entries: [Entry], rated: Bool = true) async -> [Int: MatchResult] {
-        let places = Self.places(entries)
-        let rewards = Self.rewards(places, table: Chips.rewards(forHumans: entries.count))
+    /// Hiç hamle yapmayan hesaplar sıralamayı, ödül tablosunu ve Elo hesabını etkilemez.
+    /// İki katılımcı yoksa maç alıştırma olarak kalır. Her koltuğa yine de sonuç gönderilir.
+    func settle(_ entries: [Entry], rated: Bool = true, teamScores: [Int]? = nil) async -> [Int: MatchResult] {
+        let participants = entries.filter(\.didPlay)
+        let sides = participants.map { $0.seat % 2 }
+        let scoreMatch = rated && participants.count >= 2 && participants.contains { !$0.forfeited }
+            && (teamScores == nil || Set(sides).count == 2)
+        let places: [Int]
+        let rewards: [Int]
+        if let teamScores {
+            // İki takımın da en az bir gerçek oyuncusu hamle yapmış olmalı.
+            // Eksik koltukların payı kalan oyunculara aktarılmaz.
+            let win = participants.filter { !$0.forfeited }.count * 25
+            places = sides.map { teamScores[$0] <= teamScores[1 - $0] ? 1 : 2 }
+            rewards = places.map { teamScores[0] == teamScores[1] ? win / 2 : ($0 == 1 ? win : 0) }
+        } else {
+            places = Self.places(participants)
+            rewards = Self.rewards(places, table: Chips.rewards(forHumans: participants.count))
+        }
         do {
             return try await database().transaction { db in
                 let rows = try await Player.query(on: db).filter(\.$id ~~ entries.map(\.player)).all()
-                let ratings = entries.map { entry in rows.first { $0.id == entry.player }?.rating ?? Chips.startingRating }
-                let changes = Self.ratingChanges(ratings: ratings, places: places)
+                let ratings = participants.map { entry in rows.first { $0.id == entry.player }?.rating ?? Chips.startingRating }
+                let changes: [Int]
+                if let teamScores, scoreMatch {
+                    let averages = [0, 1].map { side in
+                        let members = ratings.indices.filter { sides[$0] == side }
+                        return members.reduce(0) { $0 + ratings[$1] } / members.count
+                    }
+                    let ranks = [0, 1].map { teamScores[$0] <= teamScores[1 - $0] ? 1 : 2 }
+                    let teamChanges = Self.ratingChanges(ratings: averages, places: ranks)
+                    changes = sides.map { teamChanges[$0] }
+                } else {
+                    changes = Self.ratingChanges(ratings: ratings, places: places)
+                }
                 var results: [Int: MatchResult] = [:]
-                for (index, entry) in entries.enumerated() {
+                for entry in entries {
                     guard let row = rows.first(where: { $0.id == entry.player }) else { continue }
-                    guard rated else {
-                        results[entry.seat] = MatchResult(chips: 0, rating: 0, place: places[index], profile: row.profile,
-                                                          practice: true)
+                    guard scoreMatch, let index = participants.firstIndex(where: { $0.seat == entry.seat }) else {
+                        // place eski istemcilerde zorunlu. Kesin sıra seatPlaces ile bildirilir.
+                        var result = MatchResult(chips: 0, rating: 0, place: scoreMatch ? participants.count + 1 : 1,
+                                                 profile: row.profile, practice: scoreMatch ? nil : true)
+                        if rated && !entry.didPlay { result.inactive = true }
+                        results[entry.seat] = result
                         continue
                     }
-                    row.chips += rewards[index]
-                    row.rating = max(100, row.rating + changes[index])
+                    let reward = entry.forfeited ? 0 : rewards[index]
+                    let ratingChange = entry.forfeited ? min(0, changes[index]) : changes[index]
+                    let oldRating = row.rating
+                    row.chips += reward
+                    row.rating = max(100, oldRating + ratingChange)
                     row.games += 1
-                    if places[index] == 1 { row.wins += 1 }
+                    if places[index] == 1, !entry.forfeited, teamScores == nil || places.contains(2) {
+                        row.wins += 1
+                    }
                     row.grantUnlocks()
                     try await row.save(on: db)
-                    results[entry.seat] = MatchResult(chips: rewards[index], rating: changes[index],
+                    results[entry.seat] = MatchResult(chips: reward, rating: row.rating - oldRating,
                                                       place: places[index], profile: row.profile)
                 }
                 return results

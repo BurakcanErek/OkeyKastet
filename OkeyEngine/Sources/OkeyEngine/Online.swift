@@ -16,6 +16,10 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case choosePartner(seat: Int)
     /// Hızlı maç sırasına gir: 4 gerçek oyuncu toplanınca (ya da süre dolunca botlarla) masa başlar.
     case quickMatch
+    /// Eşli hızlı maç: tek başına ara, bir arkadaşını çağır veya kendine gelen daveti kabul et.
+    case quickPaired
+    case invitePaired(friendID: String)
+    case acceptPaired(inviteID: String)
     /// Hızlı maç sırasından çık.
     case cancelMatch
     /// Bağlantı koptuktan sonra aynı koltuğa dön (anahtar oturunca `OnlineLobby.token` ile gelir).
@@ -59,6 +63,8 @@ public enum ServerMessage: Codable, Sendable {
     /// Hızlı maç sırasında bekleyen oyuncu sayısı (4 olunca masa kurulur). `botsIn`: kaç saniye sonra
     /// eksik koltuklara bot oturup masanın kurulacağı (eski sunucularda yok).
     case matching(players: Int, botsIn: Int? = nil)
+    case partnerPending(name: String, expiresIn: Int)
+    case pairedMatching(players: Int, partner: String?, botsIn: Int)
     /// Hızlı maç bitti: çip ve reyting değişimi, güncel profil.
     case result(MatchResult)
     /// Bir oyuncu tepki gönderdi; koltuk alıcıya göre döndürülmüştür (0 = kendisi).
@@ -109,9 +115,11 @@ public enum TurnTime {
 
 /// Masada gönderilebilen hazır tepkiler (serbest yazı için `TableChat`).
 public enum Reactions {
+    /// Ağda yalnızca sıra numarası gönderilir. Yeni tepkileri daima sona ekle.
     public static let all = [
         "👋 Selam", "👏 Bravo", "😄 Güzel oyun", "🔥 Süper",
         "⏳ Seri lütfen", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
+        "😂 Bu el yalan", "😎 Kolaydı", "🫖 Çaylar benden", "🥶 Elim buz",
     ]
     /// Bir oyuncu bu aralıktan sık tepki gönderemez (saniye).
     public static let cooldown = 2.0
@@ -219,8 +227,8 @@ public enum Chips {
     /// Hızlı maçta sıradaki ilk oyuncu bu kadar bekleyince eksik koltuklara bot oturur.
     public static let quickFillSeconds = 10
 
-    /// Botlu hızlı maçta gerçek oyuncular arasındaki sıraya göre ödül. Botlar ödül almaz;
-    /// tek gerçek oyuncu varsa maç alıştırmadır (ödül ve reyting yok).
+    /// Kendi hamlesini yapan oyuncular arasındaki sıraya göre ödül.
+    /// İki katılımcı yoksa maç alıştırmadır (ödül ve reyting yok).
     public static func rewards(forHumans humans: Int) -> [Int] {
         switch humans {
         case 4...: Chips.rewards
@@ -362,6 +370,29 @@ public enum Unlock: Sendable, Equatable {
     }
 }
 
+/// Her takımın iki parçası ayrı satılır. Ürün numaraları kayıtlı hesaplarda da kullanılır.
+public enum Atelier: CaseIterable, Sendable {
+    case iznik, atlas, court, noir
+
+    public var rack: ShopItem {
+        switch self {
+        case .iznik: ShopItem(.rack, 12, "İznik", price: 50_000, atelier: self)
+        case .atlas: ShopItem(.rack, 13, "Gök Atlası", price: 65_000, atelier: self)
+        case .court: ShopItem(.rack, 14, "Saltanat", price: 80_000, atelier: self)
+        case .noir: ShopItem(.rack, 15, "Kara Elmas", price: 100_000, atelier: self)
+        }
+    }
+
+    public var tiles: ShopItem {
+        switch self {
+        case .iznik: ShopItem(.tiles, 6, "Mavi Lale", price: 30_000, atelier: self)
+        case .atlas: ShopItem(.tiles, 7, "Ay Tozu", price: 35_000, atelier: self)
+        case .court: ShopItem(.tiles, 8, "Yakut", price: 45_000, atelier: self)
+        case .noir: ShopItem(.tiles, 9, "Oniks", price: 50_000, atelier: self)
+        }
+    }
+}
+
 /// Mağazada bir ürün. Görünüşü uygulamada, tür ve sıraya göre çizilir.
 public struct ShopItem: Sendable, Identifiable, Equatable {
     public let kind: ShopKind
@@ -370,13 +401,16 @@ public struct ShopItem: Sendable, Identifiable, Equatable {
     /// Çip fiyatı; kazanılan ürünlerde 0.
     public let price: Int
     public let unlock: Unlock?
+    public let atelier: Atelier?
 
-    init(_ kind: ShopKind, _ index: Int, _ name: String, price: Int = 0, unlock: Unlock? = nil) {
+    init(_ kind: ShopKind, _ index: Int, _ name: String, price: Int = 0, unlock: Unlock? = nil,
+         atelier: Atelier? = nil) {
         self.kind = kind
         self.index = index
         self.name = name
         self.price = price
         self.unlock = unlock
+        self.atelier = atelier
     }
 
     public var id: String { "\(kind.rawValue).\(index)" }
@@ -401,13 +435,13 @@ public enum Shop {
         ShopItem(.rack, 10, "Usta", unlock: .rating(1_400)),
         ShopItem(.rack, 11, "Yüzbaşı", unlock: .wins(100)),
 
-        ShopItem(.table, 0, "Klasik yeşil"),
-        ShopItem(.table, 1, "Lacivert", price: 2_000),
-        ShopItem(.table, 2, "Bordo", price: 3_000),
-        ShopItem(.table, 3, "Turkuaz", price: 4_000),
-        ShopItem(.table, 4, "Gece", price: 6_000),
-        ShopItem(.table, 5, "Kraliyet moru", price: 20_000),
-        ShopItem(.table, 6, "Şampiyon", unlock: .wins(50)),
+        ShopItem(.table, 0, "Çay Bahçesi"),
+        ShopItem(.table, 1, "Boğaz Gecesi", price: 2_000),
+        ShopItem(.table, 2, "Nar Çiçeği", price: 3_000),
+        ShopItem(.table, 3, "İznik Avlusu", price: 4_000),
+        ShopItem(.table, 4, "Kara Elmas", price: 6_000),
+        ShopItem(.table, 5, "Taç", price: 20_000),
+        ShopItem(.table, 6, "Zafer", unlock: .wins(50)),
 
         ShopItem(.tiles, 0, "Klasik"),
         ShopItem(.tiles, 1, "Porselen", price: 2_500),
@@ -415,7 +449,7 @@ public enum Shop {
         ShopItem(.tiles, 3, "Mermer", price: 6_000),
         ShopItem(.tiles, 4, "Kehribar", price: 10_000),
         ShopItem(.tiles, 5, "Altın kenar", price: 30_000),
-    ]
+    ] + Atelier.allCases.flatMap { [$0.rack, $0.tiles] }
 
     public static func items(_ kind: ShopKind) -> [ShopItem] {
         items.filter { $0.kind == kind }
@@ -432,11 +466,13 @@ public struct MatchResult: Codable, Sendable, Equatable {
     public var rating: Int
     /// Sıra (gerçek oyuncular arasında, 1-4).
     public var place: Int
-    /// Oyuncunun bakışından kesin dereceler. Botlar sırasızdır. Eski sunucular bu alanı göndermez.
+    /// Oyuncunun bakışından kesin dereceler. Botlar ve hamlesiz koltuklar sırasızdır.
     public var seatPlaces: [Int?]?
     public var profile: PlayerProfile
-    /// Masada tek gerçek oyuncu vardı: çip ve reyting işlenmedi.
+    /// İki gerçek oyuncu katılmadıysa çip ve reyting işlenmez.
     public var practice: Bool?
+    /// Bu oyuncu hiç geçerli hamle göndermedi. Eski sunucularda alan yoktur.
+    public var inactive: Bool?
 
     public init(chips: Int, rating: Int, place: Int, profile: PlayerProfile, practice: Bool? = nil) {
         self.chips = chips
@@ -612,6 +648,19 @@ public struct TableInvite: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// Sadece davet edilen hesaba iletilir. Bir özel masa kodu içermez.
+public struct QuickInvite: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let from: String
+    public let avatar: Int
+
+    public init(id: String, from: String, avatar: Int) {
+        self.id = id
+        self.from = from
+        self.avatar = avatar
+    }
+}
+
 /// `GET /friends`: oyuncu kodu, arkadaşlar, bekleyen istekler ve masaya çağrılar.
 public struct FriendsResponse: Codable, Sendable, Equatable {
     /// Bu oyuncunun arkadaş kodu (başkaları bununla ekler).
@@ -622,6 +671,8 @@ public struct FriendsResponse: Codable, Sendable, Equatable {
     /// Bu oyuncunun gönderdiği, kabul bekleyen istekler.
     public var outgoing: [FriendInfo]
     public var invites: [TableInvite]
+    /// Eski sunucular bu alanı göndermez. Eski uygulamalar özel masa sanıp katılamaz.
+    public var quickInvites: [QuickInvite]?
     /// Okunmamış mesaj sayıları: arkadaş kimliği → sayı.
     public var unread: [String: Int]
 

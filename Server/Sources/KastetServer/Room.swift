@@ -30,6 +30,8 @@ actor Room {
         var token: String?
         /// Üst üste kaçırılan tur sayısı.
         var timeouts = 0
+        /// Maç boyunca yalnızca oyuncunun motor tarafından kabul edilen hamlesiyle değişir.
+        var didPlay = false
         /// Oyun sürerken masadan bilerek kalktı: hızlı maçta sonuncu sayılır.
         var forfeited = false
         /// Açık profil (insan koltuklarında).
@@ -88,7 +90,7 @@ actor Room {
     init(code: String, ranked: Bool, paired: Bool, ledger: Ledger, onEmpty: @escaping @Sendable () async -> Void) {
         self.code = code
         isRanked = ranked
-        isPaired = paired && !ranked
+        isPaired = paired
         self.ledger = ledger
         self.onEmpty = onEmpty
     }
@@ -102,7 +104,7 @@ actor Room {
     }
 
     func availablePartnerSeat(for player: UUID) -> Int? {
-        guard isPaired, game == nil, let inviter = seats.firstIndex(where: { $0?.player == player }) else { return nil }
+        guard isPaired, !isRanked, game == nil, let inviter = seats.firstIndex(where: { $0?.player == player }) else { return nil }
         let opposite = KastetTeams.partner(of: inviter)
         return seats[opposite]?.isHuman == true ? nil : opposite
     }
@@ -132,19 +134,18 @@ actor Room {
 
     /// Hızlı maç: oyuncuları oturtup oyunu hemen başlatır; eksik koltuklara bot oturur.
     /// `rated`: çip ve reyting işlenir (tek oyuncunun alıştırma maçında işlenmez).
-    func startRanked(_ players: [(profile: SeatProfile, client: Client)], rated: Bool) -> [Int] {
-        for (index, entry) in players.enumerated() {
-            seats[index] = Seat(name: entry.profile.name, avatar: entry.profile.avatar, client: entry.client,
-                                player: entry.profile.id, token: UUID().uuidString, card: entry.profile.card)
+    func startRanked(_ players: [(seat: Int, profile: SeatProfile, client: Client)], rated: Bool) {
+        for entry in players {
+            seats[entry.seat] = Seat(name: entry.profile.name, avatar: entry.profile.avatar, client: entry.client,
+                                     player: entry.profile.id, token: UUID().uuidString, card: entry.profile.card)
         }
         var unused = Self.botNames.filter { name in !players.contains { $0.profile.name == name } }.shuffled()
-        for index in players.count..<Deal.playerCount {
-            seats[index] = Seat(name: unused.isEmpty ? "Bot" : unused.removeFirst(), avatar: index + 4)
+        for index in seats.indices where seats[index] == nil {
+            seats[index] = Seat(name: unused.popLast() ?? "Bot", avatar: index + 4)
         }
         isRated = rated
         handCount = Self.quickHands
         startHand()
-        return Array(players.indices)
     }
 
     /// Anahtarı tutan koltuğa geri oturtur. Eski bağlantı hâlâ açık görünüyorsa onun yerini alır.
@@ -295,7 +296,7 @@ actor Room {
         switch message {
         case let .choosePartner(target):
             let opposite = KastetTeams.partner(of: hostSeat)
-            guard isPaired, game == nil, seat == hostSeat, seats.indices.contains(target),
+            guard isPaired, !isRanked, game == nil, seat == hostSeat, seats.indices.contains(target),
                   target != hostSeat, target != opposite, seats[target] != nil,
                   lobbyGrace[target] == nil, lobbyGrace[opposite] == nil else { return }
             seats.swapAt(target, opposite)
@@ -359,10 +360,11 @@ actor Room {
                 seats[seat]?.client?.send(.rejected(error as? KastetError ?? .unknownTile))
                 return
             }
+            seats[seat]?.didPlay = true
             self.game = game
             changed()
 
-        case .auth, .create, .createPaired, .join, .rejoin, .leave, .quickMatch, .cancelMatch, .react,
+        case .auth, .create, .createPaired, .join, .rejoin, .leave, .quickMatch, .quickPaired, .invitePaired, .acceptPaired, .cancelMatch, .react,
              .kick, .extendTurn, .chat:
             break
         }
@@ -569,21 +571,29 @@ actor Room {
         let finalTotals = zip(totals, outcome.scores).map(+)
         let entries: [Ledger.Entry] = seats.enumerated().compactMap { index, seat in
             guard let seat, let player = seat.player else { return nil }
-            return Ledger.Entry(seat: index, player: player, total: finalTotals[index], forfeited: seat.forfeited)
+            return Ledger.Entry(seat: index, player: player, total: finalTotals[index],
+                                didPlay: seat.didPlay, forfeited: seat.forfeited)
         }
         let ledger = self.ledger, rated = isRated
+        // Bot koltuğunun puanı da takım toplamının parçasıdır.
+        let teamScores = isPaired ? KastetTeams.totals(finalTotals) : nil
         Task { [weak self] in
-            let results = await ledger.settle(entries, rated: rated)
+            let results = await ledger.settle(entries, rated: rated, teamScores: teamScores)
             await self?.deliver(results)
         }
     }
 
     private func deliver(_ results: [Int: MatchResult]) {
         for (index, result) in results {
-            // Puanı iyi olsa bile bilerek ayrılan oyuncunun derecesini sunucu belirler.
             var local = result
-            if result.practice != true {
-                local.seatPlaces = seats.indices.map { results[($0 + index) % seats.count]?.place }
+            // Tek kişilik alıştırmada uygulama botları da sıralar. Diğer maçlarda yalnızca
+            // sunucuda derece alan oyuncuları göster, oyuncunun kendi koltuğunu başa al.
+            if isRated {
+                local.seatPlaces = seats.indices.map { offset in
+                    guard let other = results[(offset + index) % seats.count],
+                          other.practice != true, other.inactive != true else { return nil }
+                    return other.place
+                }
             }
             seats[index]?.client?.send(.result(local))
         }

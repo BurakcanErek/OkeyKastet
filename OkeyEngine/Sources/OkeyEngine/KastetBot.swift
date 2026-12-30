@@ -6,8 +6,8 @@
 /// 4. seri alanları doluysa çiftlerini açar.
 /// Hiç taş indiremezse çeker; çekemiyorsa pas geçer.
 ///
-/// Zorluk: Kolay yalnızca kendi perlerini açar (açamazsa işler); Orta açar ve işler;
-/// Zor ayrıca masadaki fazla taşları alıp yeni perler kurar.
+/// Kolay kendi perini açamazsa işler. Orta açar ve işler, son 24 taşta
+/// hamlesiz kaldığında masayı da kullanır. Zor bunu her tur deneyebilir.
 public enum KastetBotLevel: String, CaseIterable, Sendable, Codable {
     case easy, medium, hard
 }
@@ -23,7 +23,15 @@ public enum KastetBot {
         layOwnMelds(&hand, &table, context)
         // Kolay bot yalnızca kendi perini açamadığında masaya işler.
         if level != .easy || hand.count == startCount { extend(&hand, &table, context) }
-        if level == .hard, borrow(&hand, &table, context) { extend(&hand, &table, context) }
+        let borrowLimit: Int
+        switch level {
+        case .hard: borrowLimit = 6
+        case .medium where game.pile.count <= 24 && hand.count == startCount: borrowLimit = 2
+        default: borrowLimit = 0
+        }
+        if borrowLimit > 0, borrow(&hand, &table, context, limit: borrowLimit) {
+            extend(&hand, &table, context)
+        }
 
         var newPairs: [[Tile]] = []
         if table.count >= KastetGame.seriesAreas {
@@ -35,7 +43,7 @@ public enum KastetBot {
 
         if hand.count < startCount {
             try game.play(table: table, newPairs: newPairs)
-        } else if game.canDraw || game.pile.isEmpty {
+        } else if game.canDraw {
             try game.draw()
         } else {
             try game.pass()
@@ -71,9 +79,9 @@ public enum KastetBot {
 
     /// Masadaki perlerden, per bozulmadan alınabilecek taşları elle birleştirip yeni perler kurar.
     /// Kurulan her yeni perde en az bir el taşı bulunur. Bir şey kurduysa true.
-    static func borrow(_ hand: inout [Tile], _ table: inout [[Tile]], _ context: OkeyContext) -> Bool {
+    static func borrow(_ hand: inout [Tile], _ table: inout [[Tile]], _ context: OkeyContext, limit: Int) -> Bool {
         var built = false
-        for _ in 0..<6 {
+        for _ in 0..<limit {
             guard table.count < KastetGame.seriesAreas, !hand.isEmpty else { break }
             var seen = Set<Int>()
             let spares = spareTiles(table, context).map(\.tile).filter { seen.insert($0.id).inserted }.prefix(14)

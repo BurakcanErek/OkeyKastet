@@ -117,6 +117,7 @@ extension Player {
 struct FriendRoutes: RouteCollection {
     let invites: InviteBox
     let rooms: Rooms
+    let matchmaker: Matchmaker
     static let maxFriends = 100
 
     func boot(routes: RoutesBuilder) throws {
@@ -126,6 +127,7 @@ struct FriendRoutes: RouteCollection {
         friends.post("accept", use: accept)
         friends.post("remove", use: remove)
         friends.post("invite", use: invite)
+        friends.post("decline-paired", use: declinePaired)
         routes.get("leaderboard", use: leaderboard)
     }
 
@@ -147,12 +149,22 @@ struct FriendRoutes: RouteCollection {
         let unreadRows = try await Message.query(on: req.db)
             .filter(\.$recipient == me).filter(\.$read == false).all()
         let unread = Dictionary(grouping: unreadRows, by: { $0.sender.uuidString }).mapValues(\.count)
-        return FriendsResponse(
+        var response = FriendsResponse(
             code: code, friends: friends,
             incoming: info(rows.filter { !$0.accepted && $0.addressee == me }),
             outgoing: info(rows.filter { !$0.accepted && $0.requester == me }),
             invites: await invites.invites(for: me),
             unread: unread.filter { id, _ in friends.contains { $0.id == id } })
+        let accepted = Set(rows.filter(\.accepted).map { $0.other(than: me) })
+        response.quickInvites = await matchmaker.invitations(for: me, friends: accepted)
+        return response
+    }
+
+    func declinePaired(req: Request) async throws -> HTTPStatus {
+        let player = try await req.player()
+        let action = try req.content.decode(FriendAction.self)
+        await matchmaker.decline(action.id, by: try player.requireID())
+        return .noContent
     }
 
     func add(req: Request) async throws -> FriendsResponse {

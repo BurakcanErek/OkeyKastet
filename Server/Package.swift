@@ -35,6 +35,7 @@ let package = Package(
         ),
         .testTarget(name: "KastetServerTests", dependencies: [
             "KastetServer",
+            .product(name: "OkeyEngine", package: "OkeyEngine"),
             .product(name: "Crypto", package: "swift-crypto"),
             .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
             .product(name: "Vapor", package: "vapor"),
