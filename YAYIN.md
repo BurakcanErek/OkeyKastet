@@ -1,14 +1,15 @@
 # Yayın kontrol listesi
 
-## 1.0.6 (13) hazırlığı
+## 1.0.6 (13)
 
 - [x] Çiple fırlatmayı destekleyen sunucu `8d7a7de` ile yayımlandı. Eski sunucuya bağlanan uygulama fırlatma düğmelerini gizler.
 - [x] [Türkçe mağaza metinleri](AppStore/metin.md) ve aşağıdaki inceleme notu 1.0.6 için güncellendi.
 - [x] Oyun motorundaki 63 ve sunucudaki 22 test geçti. İmzalı arşivde sürüm numarası, Release reklam kimlikleri ve üç gizlilik dosyası doğrulandı.
 - [ ] İki gerçek cihazla canlı sunucuda su balonu, domates ve terliği dene. Sesleri ve çip düşüşünü kontrol et. 1.0.5 kullanan rakip kendisine atılanı görmez.
-- [ ] Arşivi App Store Connect’e yükle. Yenilikler metnini, açıklamayı ve inceleme notunu 1.0.6 sürümüne kaydet.
-- [ ] Yaş derecelendirmesi yanıtlarını gözden geçir. Fırlatma, oyuncu kartında oynayan şaka amaçlı bir animasyon.
-- [ ] 1.0.6 (13) sürümünü Apple incelemesine gönder.
+- [x] Arşiv App Store Connect’e yüklendi. Yenilikler metni, açıklama ve inceleme notu 1.0.6 sürümüne kaydedildi.
+- [x] Yaş derecelendirmesi yanıtları gözden geçirildi ve değiştirilmedi (13+). Fırlatma, oyuncu kartında oynayan şaka amaçlı bir animasyon.
+- [x] 1.0.6 (13) 1 Ocak 2027’de Apple incelemesine gönderildi; onaydan sonra otomatik yayımlanır. [İnceleme durumu](https://appstoreconnect.apple.com/apps/6841455806/distribution/reviewsubmissions/details/35580663-8449-4089-a5cc-dfeac7cfb98a)
+- [ ] 1.0.6 mağazada göründüğünde `prod` dalını `dev` ile eşitle.
 
 ## 1.0.5 (12)
 
