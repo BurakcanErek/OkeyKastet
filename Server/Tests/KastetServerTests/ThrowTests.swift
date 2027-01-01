@@ -15,26 +15,27 @@ struct ThrowTests {
             #expect(try await veli.thrown() == Hit(item: .balloon, from: 3, to: 0))
             #expect(try await ali.thrown() == Hit(item: .balloon, from: 0, to: 1))
             let paid = try await ali.paid()
-            #expect(paid.chips == Chips.starting - 50 && paid.left == 2)
+            #expect(paid == Chips.starting - 50)
             #expect(try await server.chips(ali) == Chips.starting - 50)
             #expect(try await server.chips(veli) == Chips.starting)
         }
     }
 
-    @Test func waitsBetweenThrowsAndStopsAfterThree() async throws {
+    /// Sayı sınırı yoktur; yalnızca iki fırlatma arasında beklenir.
+    @Test func waitsBetweenThrowsWithoutALimit() async throws {
         try await withServer { server in
             let (ali, _, _) = try await server.table()
-            for (item, left) in [(Throwable.slipper, 2), (.tomato, 1), (.balloon, 0)] {
+            var chips = Chips.starting
+            for (index, item) in [Throwable.slipper, .tomato, .balloon, .balloon, .slipper].enumerated() {
+                if index > 0 { try await Task.sleep(for: .seconds(Throwable.cooldown + 0.05)) }
                 ali.send(.throwItem(item, seat: 1))
-                #expect(try await ali.paid().left == left)
+                chips -= item.cost
+                #expect(try await ali.paid() == chips)
                 // Hemen arkasından gelen ikinci istek çip almaz.
                 ali.send(.throwItem(item, seat: 1))
-                #expect(try await ali.failure().contains(left == 0 ? "hakkın bitti" : "bekle"))
-                try await Task.sleep(for: .seconds(Throwable.cooldown + 0.05))
+                #expect(try await ali.failure().contains("bekle"))
             }
-            ali.send(.throwItem(.balloon, seat: 1))
-            #expect(try await ali.failure().contains("hakkın bitti"))
-            #expect(try await server.chips(ali) == Chips.starting - 225)
+            #expect(try await server.chips(ali) == chips)
         }
     }
 
@@ -156,8 +157,9 @@ private actor Guest {
     func thrown() async throws -> Hit {
         try await next { if case let .thrown(item, from, to) = $0 { Hit(item: item, from: from, to: to) } else { nil } }
     }
-    func paid() async throws -> (chips: Int, left: Int) {
-        try await next { if case let .throwPaid(chips, left) = $0 { (chips, left) } else { nil } }
+    /// Fırlatmadan sonra kalan çip.
+    func paid() async throws -> Int {
+        try await next { if case let .throwPaid(chips) = $0 { chips } else { nil } }
     }
     func failure() async throws -> String {
         try await next { if case let .failure(text) = $0 { text } else { nil } }
@@ -210,7 +212,7 @@ private actor TestServer {
         ali.send(.addBots)
         ali.send(.start(handCount: 1))
         let state = try await ali.state()
-        #expect(state.throwsLeft == Throwable.maxPerHand)
+        #expect(state.throwsEnabled == true)
         return (ali, veli, state)
     }
 

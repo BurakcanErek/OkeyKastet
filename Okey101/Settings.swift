@@ -11,7 +11,6 @@ enum SettingsKey {
     static let autoArrange = "otomatikDiz"
     static let sound = "ses"
     static let haptics = "titresim"
-    static let showsThrows = "firlatmalar"
 }
 
 enum BotSpeed: String, CaseIterable, Identifiable {
@@ -58,8 +57,6 @@ struct GameOptions {
     var botSpeed = BotSpeed.normal
     var botLevel = KastetBotLevel.medium
     var autoArrange = true
-    /// Masada çiple fırlatılanlar görünsün mü (kapalıysa ben de fırlatamam).
-    var showsThrows = true
 
     static func current(_ defaults: UserDefaults = .standard) -> GameOptions {
         var options = GameOptions()
@@ -69,7 +66,6 @@ struct GameOptions {
         options.botSpeed = BotSpeed(rawValue: defaults.string(forKey: SettingsKey.botSpeed) ?? "") ?? .normal
         options.botLevel = KastetBotLevel(rawValue: defaults.string(forKey: SettingsKey.botLevel) ?? "") ?? .medium
         options.autoArrange = defaults.object(forKey: SettingsKey.autoArrange) as? Bool ?? true
-        options.showsThrows = defaults.object(forKey: SettingsKey.showsThrows) as? Bool ?? true
         return options
     }
 

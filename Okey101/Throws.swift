@@ -363,8 +363,6 @@ struct HitShake: ViewModifier {
 
 /// Rakibin profilinde fırlatma düğmeleri: her biri bir kez fırlatır ve çipini alır.
 struct ThrowButtons: View {
-    /// Bu elde kalan hak.
-    let left: Int
     /// Çip bakiyem (bilinmiyorsa nil: sunucu denetler).
     let chips: Int?
     let onThrow: (Throwable) -> Void
@@ -373,10 +371,13 @@ struct ThrowButtons: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Fırlat").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Theme.brassLight)
-                Text(left > 0 ? "Bu elde \(left) hak" : "Bu elde hak bitti")
-                    .font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Theme.muted)
+                if let chips {
+                    Text("\(chips.formatted()) çipin var")
+                        .font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
             }
-            .fixedSize()
+            .frame(width: 76, alignment: .leading)
             ForEach(Throwable.allCases, id: \.self) { item in
                 let affordable = chips.map { $0 >= item.cost } ?? true
                 Button { onThrow(item) } label: {
@@ -394,7 +395,7 @@ struct ThrowButtons: View {
                     }
                 }
                 .buttonStyle(KahvehaneButtonStyle(kind: .wood, height: 42))
-                .disabled(left == 0 || !affordable)
+                .disabled(!affordable)
                 .accessibilityLabel("\(item.title) fırlat, \(item.cost) çip")
             }
         }

@@ -40,8 +40,7 @@ actor Room {
         var lastReaction: ContinuousClock.Instant?
         /// Son bir dakikadaki sohbet mesajlarının zamanları (sık yazmayı sınırlamak için).
         var chatTimes: [ContinuousClock.Instant] = []
-        /// Bu elde çiple kaç kez fırlattı ve son fırlatmanın zamanı.
-        var throwCount = 0
+        /// Çiple son fırlatmasının zamanı.
         var lastThrow: ContinuousClock.Instant?
 
         /// Bu koltukta bir insan oturdu mu (sonradan bot geçmiş olsa da).
@@ -381,7 +380,6 @@ actor Room {
             let kind = isRanked ? "quick" : "private"
             Task { [ledger] in await ledger.logMatch(kind: kind, humans: humans) }
         }
-        for index in seats.indices { seats[index]?.throwCount = 0 }
         game = KastetGame(deal: Deal.make(dealer: dealer % Deal.playerCount))
         changed()
     }
@@ -411,7 +409,7 @@ actor Room {
                 avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
                 seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }),
                 extensionsLeft: TurnTime.maxPerTurn - turnExtensions, paired: isPaired ? true : nil,
-                throwsLeft: Throwable.maxPerHand - (seat?.throwCount ?? 0))
+                throwsEnabled: true)
             client.send(.state(state))
         }
     }
@@ -473,9 +471,6 @@ actor Room {
         guard let receiver = seats[target], let player = receiver.player, !receiver.isBot else {
             return .refused("Bu oyuncu şu an masada değil.")
         }
-        guard sender.throwCount < Throwable.maxPerHand else {
-            return .refused("Bu elde fırlatma hakkın bitti.")
-        }
         if let last = sender.lastThrow, last.duration(to: .now) < .seconds(Throwable.cooldown) {
             return .refused("Yeniden fırlatmak için birkaç saniye bekle.")
         }
@@ -483,11 +478,10 @@ actor Room {
     }
 
     /// Fırlatmayı masaya iletir (çip alınmış olmalı); gönderenle arasında engel olanlara gitmez.
-    /// Dönen: bu elde kalan hak. El bu arada bittiyse nil: çip geri verilmeli. Hamle sayılmaz.
-    func throwItem(_ item: Throwable, at offset: Int, from client: Client, hiddenFrom blocked: Set<UUID>) -> Int? {
+    /// El bu arada bittiyse false: çip geri verilmeli. Hamle sayılmaz.
+    func throwItem(_ item: Throwable, at offset: Int, from client: Client, hiddenFrom blocked: Set<UUID>) -> Bool {
         guard case .allowed = checkThrow(at: offset, from: client), let seat = position(of: client),
-              var sender = seats[seat] else { return nil }
-        sender.throwCount += 1
+              var sender = seats[seat] else { return false }
         sender.lastThrow = .now
         seats[seat] = sender
         let n = Deal.playerCount
@@ -497,7 +491,7 @@ actor Room {
             let from = (seat - other + n) % n
             client.send(.thrown(item, from: from, to: (from + offset) % n))
         }
-        return Throwable.maxPerHand - sender.throwCount
+        return true
     }
 
     // MARK: - Tur süresi

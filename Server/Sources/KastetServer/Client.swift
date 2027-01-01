@@ -177,7 +177,7 @@ actor Client {
         }
     }
 
-    /// Önce hak ve hedef denetlenir, sonra çip alınır, sonra fırlatılır. Arada el biterse çip geri verilir.
+    /// Önce hedef ve bekleme denetlenir, sonra çip alınır, sonra fırlatılır. Arada el biterse çip geri verilir.
     private func throwItem(_ item: Throwable, at target: Int, in room: Room, account: UUID) async {
         switch await room.checkThrow(at: target, from: self) {
         case let .refused(reason):
@@ -193,8 +193,8 @@ actor Client {
                 send(.failure("Bunu fırlatmak için \(item.cost) çip gerekir."))
                 return
             }
-            if let left = await room.throwItem(item, at: target, from: self, hiddenFrom: blocked) {
-                send(.throwPaid(chips: balance, left: left))
+            if await room.throwItem(item, at: target, from: self, hiddenFrom: blocked) {
+                send(.throwPaid(chips: balance))
             } else {
                 _ = try? await ledger.charge(payer, -item.cost)
                 send(.failure("Fırlatılamadı; çipin geri verildi."))

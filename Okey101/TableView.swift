@@ -129,7 +129,7 @@ struct TableView: View {
                 }
 
                 if let seat = shownProfile, let profile = model.profiles[seat] {
-                    OpponentProfile(profile: profile, account: account, throwsLeft: model.canThrow(at: seat) ? model.throwsLeft : nil,
+                    OpponentProfile(profile: profile, account: account, canThrow: model.canThrow(at: seat),
                                     onThrow: { item in
                                         model.throwItem(item, at: seat)
                                         withAnimation(.snappy(duration: 0.2)) { shownProfile = nil }
@@ -1321,8 +1321,8 @@ private struct ChatButton: View {
 private struct OpponentProfile: View {
     let profile: PublicProfile
     let account: Account?
-    /// Bu rakibe fırlatılabiliyorsa bu elde kalan hak; yoksa düğmeler gizlidir.
-    var throwsLeft: Int?
+    /// Bu rakibe çiple bir şey fırlatılabilir mi; değilse düğmeler gizlidir.
+    var canThrow = false
     var onThrow: (Throwable) -> Void = { _ in }
     /// Engelleme başarılı olunca (hesap kimliği): masada da susturulur.
     var onBlocked: (String) -> Void = { _ in }
@@ -1358,8 +1358,8 @@ private struct OpponentProfile: View {
                     stat("Galibiyet", profile.wins)
                     stat("Kazanma %", profile.games == 0 ? 0 : profile.wins * 100 / profile.games)
                 }
-                if let throwsLeft {
-                    ThrowButtons(left: throwsLeft, chips: account?.profile?.chips, onThrow: onThrow)
+                if canThrow {
+                    ThrowButtons(chips: account?.profile?.chips, onThrow: onThrow)
                 }
                 HStack(spacing: 14) {
                     RackPreview(skin: RackSkin.skin(equipped(.rack)))

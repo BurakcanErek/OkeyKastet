@@ -32,12 +32,12 @@ struct ThrowTests {
     @Test func stateFromOldServerHasNoThrows() throws {
         let game = KastetGame(deal: Deal.make(dealer: 0))
         let state = OnlineState(code: "", game: game, names: [], isBot: [], totals: [],
-                                handNumber: 1, handCount: 1, throwsLeft: 2)
+                                handNumber: 1, handCount: 1, throwsEnabled: true)
         let data = try JSONEncoder().encode(state)
-        #expect(try JSONDecoder().decode(OnlineState.self, from: data).throwsLeft == 2)
+        #expect(try JSONDecoder().decode(OnlineState.self, from: data).throwsEnabled == true)
         var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        fields["throwsLeft"] = nil
+        fields["throwsEnabled"] = nil
         let old = try JSONDecoder().decode(OnlineState.self, from: JSONSerialization.data(withJSONObject: fields))
-        #expect(old.throwsLeft == nil)
+        #expect(old.throwsEnabled == nil)
     }
 }

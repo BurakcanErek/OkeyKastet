@@ -77,8 +77,8 @@ public enum ServerMessage: Codable, Sendable {
     case chat(seat: Int, text: String)
     /// Biri birine bir şey fırlattı; iki koltuk da alıcıya göre döndürülmüştür (0 = kendisi).
     case thrown(Throwable, from: Int, to: Int)
-    /// Fırlatmanın çipi alındı: güncel bakiye ve bu elde kalan hak (yalnızca fırlatana gider).
-    case throwPaid(chips: Int, left: Int)
+    /// Fırlatmanın çipi alındı; güncel bakiye (yalnızca fırlatana gider).
+    case throwPaid(chips: Int)
 }
 
 /// Reyting seviyeleri (FACEIT tarzı, 1–10). `lowerBounds[n]`: n+1. seviyenin başladığı reyting.
@@ -150,9 +150,7 @@ public enum Throwable: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Bir oyuncu bir elde en çok bu kadar fırlatabilir.
-    public static let maxPerHand = 3
-    /// İki fırlatma arasında en az bu kadar beklenir (saniye).
+    /// İki fırlatma arasında en az bu kadar beklenir (saniye). Sayı sınırı yoktur, her biri çip alır.
     public static let cooldown = 3.0
 }
 
@@ -570,15 +568,15 @@ public struct OnlineState: Codable, Sendable {
     public var profiles: [PublicProfile?]
     /// Bu turda daha kaç kez ek süre alınabilir (sıradaki oyuncu için).
     public var extensionsLeft: Int
-    /// Bu oyuncunun bu elde kalan fırlatma hakkı. Eski sunucularda alan yoktur: fırlatma gösterilmez.
-    public var throwsLeft: Int?
+    /// Sunucu çiple fırlatmayı destekliyor mu. Eski sunucularda alan yoktur: düğmeler gösterilmez.
+    public var throwsEnabled: Bool?
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
                 turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
                 isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil],
-                extensionsLeft: Int = 0, paired: Bool? = nil, throwsLeft: Int? = nil) {
-        self.throwsLeft = throwsLeft
+                extensionsLeft: Int = 0, paired: Bool? = nil, throwsEnabled: Bool? = nil) {
+        self.throwsEnabled = throwsEnabled
         self.paired = paired
         self.extensionsLeft = extensionsLeft
         self.profiles = profiles
