@@ -1,4 +1,4 @@
-# Okey Kastet 1.0.4 · App Store sayfa metinleri (Türkçe)
+# Okey Kastet 1.0.5 · App Store sayfa metinleri (Türkçe)
 
 Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → güncel sürüm sayfasına girilir.
 
@@ -22,7 +22,9 @@ Masada siyah 5, 6, 7 ve 8 var. Elinde de kırmızı ve mavi 5 kaldı. Siyah 5’
 Okey Kastet’te taş atmak yok. Yere açılan taşlar herkesin. Sıran gelince yeni bir per açabilir, masadaki perleri bölüp birleştirebilir ya da ortadan taş çekebilirsin.
 
 EŞLİ KASTET
-Çevrimiçi ekranda Eşli 2×2 ile bir arkadaş masası kur. Arkadaşını eş olarak çağır ya da masaya katılan birini eş seç. Karşındaki oyuncuyla aynı takımdasın. Sen bitirip −50 yazdığında eşinin elinde 30 puan kalırsa takımınıza −20 yazılır. Son elde toplamı en düşük olan takım kazanır.
+Eşli hızlı maçta bir arkadaşını takımına davet et veya “Rastgele eş bul” seçeneğiyle oyuna gir. Eşinle karşılıklı oturur, diğer iki oyuncuya karşı birlikte oynarsınız.
+
+Kendi masanı kurmak için “Arkadaşlarınla oyna” bölümünde Eşli 2×2’yi seç. Arkadaşını eş olarak çağır ya da masaya katılan birini eş seç. Karşındaki oyuncuyla aynı takımdasın. Sen bitirip −50 yazdığında eşinin elinde 30 puan kalırsa takımınıza −20 yazılır. Son elde toplamı en düşük olan takım kazanır.
 
 NASIL OYNANIR
 • 106 taş, herkese 14'er taş. Gösterge okeyi belirler.
@@ -43,7 +45,7 @@ NASIL OYNANIR
 • Arkadaş listesi, davetler ve mesajlaşma.
 • Masada sohbet ve hazır tepkiler.
 • Her gün profilinden 500 çiplik hediyeni al.
-• Mağazada farklı ıstaka görünümleri.
+• Mağazada ıstaka, taş ve masa görünümlerini satın almadan önce birlikte dene.
 • Apple ile giriş ya da hesap açmadan misafir olarak oyna.
 
 ADİL VE GÜVENLİ
@@ -53,7 +55,13 @@ ADİL VE GÜVENLİ
 
 Çipler yalnızca oyun içinde kullanılır. Paraya çevrilemez ve başka oyunculara aktarılamaz.
 
-## Bu sürümdeki yenilikler (1.0.4)
+## Bu sürümdeki yenilikler (1.0.5)
+• Eşli hızlı maç geldi! Bir arkadaşını eş olarak davet et, rakiplerinizi biz bulalım. Tek başına girersen “Rastgele eş bul” ile bir takım arkadaşı bulabilirsin.
+• Mağazaya yeni ıstakalar ve taşlar eklendi. Yenilenen masa, ıstaka ve taş görünümlerini almadan önce oyun masasında birlikte dene.
+• Masaya dört yeni ifade geldi. “Bu el yalan”, “Kolaydı”, “Çaylar benden” ve “Elim buz” artık hazır tepkiler arasında.
+• Orta seviyedeki botların hamlelerini geliştirdik ve oyunun takılmasına yol açan bir sorunu giderdik.
+
+## Önceki sürüm yenilikleri (1.0.4)
 • Eşli Kastet geldi! Arkadaş masasında eşini seç ve ikiye iki oyna. İkinizin toplam puanı rakip takımdan düşükse kazanırsınız.
 • Maç sonunda kupayı kimin aldığını ve kendi sıranı tek bakışta görebilirsin. Eşit puan alan oyuncular aynı sırayı paylaşır.
 • Günlük hediye artık 500 çip. Hediyeni almak için reklam izlemen gerekmez.

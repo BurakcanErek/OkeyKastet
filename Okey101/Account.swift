@@ -181,6 +181,11 @@ final class Account {
             .map { friends = $0 }
     }
 
+    func declinePaired(_ invite: QuickInvite) async {
+        _ = try? await call("POST", "friends/decline-paired", body: FriendAction(id: invite.id), as: Nothing.self)
+        await refreshFriends()
+    }
+
     /// Arkadaşı özel masaya çağırır; başarılıysa true.
     func inviteFriend(_ id: String, code: String, asPartner: Bool = false) async -> Bool {
         await request({

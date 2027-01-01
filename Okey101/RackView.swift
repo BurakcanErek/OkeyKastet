@@ -12,6 +12,7 @@ struct RackView: View {
     @Namespace private var rackSpace
     /// Mağazadan seçilen ıstaka görünüşü.
     @AppStorage(RackSkin.storageKey) private var style = 0
+    @Environment(\.shopLook) private var shopLook
 
     var body: some View {
         VStack(spacing: 7) {
@@ -24,7 +25,7 @@ struct RackView: View {
                 .padding(.bottom, 3)
                 .overlay(alignment: .bottom) {
                     // Pervaz: taşların oturduğu koyu çıta.
-                    Rectangle().fill(skin.ledge).frame(height: 3)
+                    RackLedge(skin: skin).frame(height: 3)
                 }
             }
         }
@@ -34,7 +35,7 @@ struct RackView: View {
         .background(RackBody(skin: skin))
     }
 
-    private var skin: RackSkin { RackSkin.skin(style) }
+    private var skin: RackSkin { RackSkin.skin(shopLook?.rack ?? style) }
 
     @ViewBuilder private func slot(_ index: Int) -> some View {
         let id = model.slots[index]

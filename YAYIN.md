@@ -1,5 +1,13 @@
 # Yayın kontrol listesi
 
+## 1.0.5 (12)
+
+- [x] Eşli hızlı maç sunucusu `092cfc1` ile güncellendi. 1.0.4 bağlantısı ve özel masalar canlı sunucuda, puanlı maçlar yerelde denendi.
+- [x] Oyun motorundaki 58 test geçti. İmzalı arşivde Release reklam kimlikleri ve üç gizlilik dosyası doğrulandı.
+- [x] [Türkçe mağaza metinleri](AppStore/metin.md) ve inceleme notu kaydedildi. iPhone ve iPad için yedişer ekran görüntüsü korundu.
+- [x] 1.0.5 (12) Apple incelemesine gönderildi. [İnceleme durumu](https://appstoreconnect.apple.com/apps/6841455806/distribution/reviewsubmissions/details/b4da44d2-cf0e-4f2e-a1e6-630f3f0360f8)
+- [x] [App Store Connect](https://appstoreconnect.apple.com/apps/6841455806/distribution/ios/version/inflight) üzerinde 1.0.5 (12) için Apple onayından sonra otomatik yayın etkinleştirildi ve doğrulandı.
+
 ## 1.0.4 (11) hazırlığı
 
 - [ ] App Store Connect’te [Okey Kastet](https://appstoreconnect.apple.com/apps/6841455806/distribution/ios/version/deliverable) için 1.0.4 taslağını kontrol et. [Mağaza metinleri](AppStore/metin.md) ve aşağıdaki inceleme notunu bu sürüme kaydet. Destek ve pazarlama adreslerini ayrı alanlara gir. Mevcut iPhone ve iPad görsellerindeki ödül tutarlarına bak.
@@ -92,9 +100,13 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
 - **İnceleme notu** (App Review Information → Notes; inceleyen tek başına deneyebilsin diye):
   > No login credentials are required. Choose “Çevrimdışı” for offline play against bots. For online play, tap “Çevrimiçi” and “Misafir olarak devam et” to continue as a guest.
   >
-  > To test 2v2 alone, choose “Eşli 2×2” under “Arkadaşlarınla oyna”. Tap “+ Bot” in each empty seat, then “Eşli oyunu başlat”. Opposite seats form a team. The lower combined score wins. Private games do not affect rating or award chips.
+  > New in 1.0.5: On the online home screen, select “Eşli hızlı maç” and then “Rastgele eş bul” to try a free 2v2 quick match on one device. Bots fill empty seats after 10 seconds. To play on the same team as a friend, choose “Arkadaşla oyna” and invite an in-game friend. Once they accept, the game searches for opponents. Both players need version 1.0.5 for this invitation.
   >
-  > “Hızlı maç” fills empty seats with bots after 10 seconds. A solo match against bots is practice. With other players, rewards depend on rank and the number of human players. Entry is free. Chips cannot be wagered, transferred or redeemed for money. They buy cosmetic items and extra turn time.
+  > To preview cosmetics, open “Mağaza” and tap the image of a rack, tile set or table. No purchase is required.
+  >
+  > To test a private 2v2 game, choose “Eşli 2×2” under “Arkadaşlarınla oyna”. Tap “+ Bot” in each empty seat, then “Eşli oyunu başlat”. Opposite seats form a team. The lower combined score wins. Private games do not affect rating or award chips.
+  >
+  > “Hızlı maç” fills empty seats with bots after 10 seconds. A solo match against bots is practice. In solo quick matches, rewards depend on rank and the number of active players. In team quick matches, at least one human on each team must play a turn for rewards to apply. Entry is free. Chips cannot be wagered, transferred or redeemed for money. They buy cosmetic items and extra turn time.
   >
   > In “Profil”, the daily gift grants 500 chips without ads. When available, “Reklam izle” offers an optional rewarded ad. A completed ad grants 100 chips after server verification, up to three times a day. No ads interrupt gameplay. Tap the avatar to access “Reklam bildir” to report an ad or “Hesabımı sil” to delete the account.
   >

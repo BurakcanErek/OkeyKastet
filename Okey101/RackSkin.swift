@@ -1,231 +1,302 @@
 import SwiftUI
 
-/// Istaka görünüşleri; kimlikler `Shop.racks` ile aynıdır. Seçili ıstaka cihazda saklanır,
-/// böylece çevrimdışı oyunda da kullanılır.
+/// Ürün numaraları ve saklanan seçim Shop ile ortaktır.
 struct RackSkin {
-    enum Finish {
-        /// Düz ahşap damarı.
-        case grain
-        /// Parlak cilalı boya.
-        case lacquer
-        /// Ahşap üstüne sedef baklava kakma.
-        case pearl
-        /// Kazınmış altın varak.
-        case gold
-        /// Buzlu kristal: yarı saydam, ışık kırılmalı.
-        case glass
-    }
-
-    let base: Color
-    let light: Color
-    let dark: Color
+    enum Finish { case wood, lacquer, pearl, gold, glass, diamond }
     let finish: Finish
-    /// İçten geçen ince pirinç çıta.
-    var trim: Color?
-    var corner: CGFloat = 12
-    /// Taşların dayandığı pervaz.
-    var ledge: Color
+    let light: Color
+    let base: Color
+    let dark: Color
+    let trim: Color?
+    let corner: CGFloat
+    let insignia: String?
+    private(set) var atelier: Atelier?
 
     static let storageKey = "rackStyle"
 
+    private init(_ finish: Finish, _ light: UInt32, _ base: UInt32, _ dark: UInt32,
+                 trim: UInt32? = nil, corner: CGFloat = 10, insignia: String? = nil) {
+        self.finish = finish
+        self.light = Color(hex: light)
+        self.base = Color(hex: base)
+        self.dark = Color(hex: dark)
+        self.trim = trim.map { Color(hex: $0) }
+        self.corner = corner
+        self.insignia = insignia
+    }
+
     static func skin(_ id: Int) -> RackSkin {
-        switch id {
-        case 1:
-            RackSkin(base: Color(hex: 0xC79A62), light: Color(hex: 0xDDB57E), dark: Color(hex: 0xA97B45),
-                     finish: .grain, ledge: Color(hex: 0x8A5F30))
-        case 2:
-            RackSkin(base: Color(hex: 0x7A2F1F), light: Color(hex: 0x94402B), dark: Color(hex: 0x5E2216),
-                     finish: .grain, corner: 10, ledge: Color(hex: 0x42160D))
-        case 3:
-            RackSkin(base: Color(hex: 0x231A16), light: Color(hex: 0x3A2C25), dark: Color(hex: 0x150F0C),
-                     finish: .grain, trim: Theme.brass, corner: 6, ledge: Color(hex: 0x0D0907))
-        case 4:
-            RackSkin(base: Color(hex: 0x1E5E45), light: Color(hex: 0x2E7D5E), dark: Color(hex: 0x123D2C),
-                     finish: .lacquer, trim: Theme.brass, corner: 16, ledge: Color(hex: 0x0C2A1E))
-        case 5:
-            RackSkin(base: Color(hex: 0x4A2E18), light: Color(hex: 0xF4EFE6), dark: Color(hex: 0xBCD3DE),
-                     finish: .pearl, trim: Theme.brassLight, ledge: Color(hex: 0x2A190C))
-        case 6:
-            RackSkin(base: Color(hex: 0xC8A24A), light: Color(hex: 0xF3D99A), dark: Color(hex: 0x9C7A2E),
-                     finish: .gold, corner: 14, ledge: Color(hex: 0x7A5C1E))
-        case 7:
-            RackSkin(base: Color(hex: 0xEDE3CF), light: Color(hex: 0xFBF6EC), dark: Color(hex: 0xD4C4A4),
-                     finish: .lacquer, trim: Color(hex: 0xC8A24A), corner: 14, ledge: Color(hex: 0xB59F78))
-        case 8:
-            RackSkin(base: Color(hex: 0x9CC9E0), light: Color(hex: 0xE6F5FC), dark: Color(hex: 0x6FA3C0),
-                     finish: .glass, trim: .white, corner: 16, ledge: Color(hex: 0x4F7F99))
-        case 9:
-            RackSkin(base: Color(hex: 0x1B2440), light: Color(hex: 0xFFFFFF), dark: Color(hex: 0xA9C7FF),
-                     finish: .pearl, trim: Color(hex: 0xD8DEE8), corner: 10, ledge: Color(hex: 0x0E1426))
-        case 10:
-            RackSkin(base: Color(hex: 0x8E1B1B), light: Color(hex: 0xB83A32), dark: Color(hex: 0x5C0E0E),
-                     finish: .lacquer, trim: Theme.brassLight, corner: 14, ledge: Color(hex: 0x3D0808))
-        case 11:
-            RackSkin(base: Color(hex: 0x1A2C5B), light: Color(hex: 0x2E4A8A), dark: Color(hex: 0x101C3B),
-                     finish: .lacquer, trim: Theme.brass, corner: 6, ledge: Color(hex: 0x0A1228))
-        default:
-            RackSkin(base: Theme.rackMid, light: Theme.rackLight, dark: Theme.rackDark,
-                     finish: .grain, ledge: Theme.woodPanel)
+        guard let design = Shop.item(ShopRef(kind: .rack, index: id))?.atelier else {
+            return standard(id)
         }
+        // Pervaz renklerini mevcut kaplamalardan al. Gövdeyi takımın kendi motifiyle çiz.
+        var skin: RackSkin
+        switch design {
+        case .iznik: skin = standard(7)
+        case .atlas: skin = standard(11)
+        case .court: skin = standard(10)
+        case .noir: skin = standard(9)
+        }
+        skin.atelier = design
+        return skin
+    }
+
+    private static func standard(_ id: Int) -> RackSkin {
+        switch id {
+        case 1: RackSkin(.wood, 0xFFDE9A, 0xD49855, 0x84451D)
+        case 2: RackSkin(.wood, 0xE28154, 0x8D321F, 0x430F09)
+        case 3: RackSkin(.wood, 0x655048, 0x30241F, 0x100D0C, trim: 0xD6AE6D, corner: 6)
+        case 4: RackSkin(.lacquer, 0x2CC294, 0x026448, 0x042920, trim: 0xF4CE76, corner: 14)
+        case 5: RackSkin(.pearl, 0x96633D, 0x582F1E, 0x271007, trim: 0xF2DBAC)
+        case 6: RackSkin(.gold, 0xFFF1AA, 0xE5A135, 0x8A490F, trim: 0xFFE999)
+        case 7: RackSkin(.lacquer, 0xFFF9E6, 0xE1D2AF, 0x9D8153, trim: 0xAD7525, corner: 14)
+        case 8: RackSkin(.glass, 0xD8FFFF, 0x71C2E6, 0x245697, trim: 0xEDFFFF, corner: 12)
+        case 9: RackSkin(.diamond, 0x4460A5, 0x172B58, 0x070F26, trim: 0xB4DEFF)
+        case 10: RackSkin(.lacquer, 0xFF6050, 0x9E151E, 0x47070D, trim: 0xFFCC76, insignia: "crown.fill")
+        case 11: RackSkin(.lacquer, 0x567AD1, 0x233D7C, 0x081433, trim: 0xFFDB81, corner: 6, insignia: "star.fill")
+        default: RackSkin(.wood, 0xCE8751, 0x884924, 0x421D0F)
+        }
+    }
+
+    var metal: LinearGradient {
+        let color = trim ?? light
+        let shine = color.mix(with: .white, by: 0.8)
+        let low = color.mix(with: dark, by: 0.5)
+        return LinearGradient(colors: [low, shine, color, low, color, shine, low],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
-/// Istaka gövdesi: seçili görünüşe göre ahşap, cila, sedef ya da altın.
-struct RackBody: View {
+/// Pervaz, kenar çıkıntısı ve yuvaların gölgesi hem masada hem vitrinde aynı.
+struct RackLedge: View {
     let skin: RackSkin
-    var shadow = true
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: skin.corner)
-        shape
-            .fill(fill)
-            .overlay { pattern.clipShape(shape) }
-            .overlay {
-                if let trim = skin.trim {
-                    RoundedRectangle(cornerRadius: max(skin.corner - 3, 2))
-                        .strokeBorder(trim.opacity(0.85), lineWidth: 1.5)
-                        .padding(3)
-                }
-            }
-            // Üstte ışık, altta gölge: kalın bir tahta hissi.
+        Capsule()
+            .fill(LinearGradient(colors: [skin.light, skin.base, skin.dark], startPoint: .top, endPoint: .bottom))
             .overlay(alignment: .top) {
-                shape.fill(.white.opacity(0.12)).frame(height: 2).padding(.horizontal, 6)
+                if skin.trim != nil { Capsule().fill(skin.metal).frame(height: 1) }
             }
-            .overlay(alignment: .bottom) {
-                UnevenRoundedRectangle(bottomLeadingRadius: skin.corner, bottomTrailingRadius: skin.corner)
-                    .fill(.black.opacity(0.3)).frame(height: 5)
-            }
-            .shadow(color: .black.opacity(shadow ? 0.45 : 0), radius: 10, y: 8)
+            .shadow(color: .black.opacity(0.65), radius: 1, y: 1)
+            .allowsHitTesting(false)
     }
+}
 
-    private var fill: AnyShapeStyle {
-        switch skin.finish {
-        case .grain, .pearl:
-            AnyShapeStyle(skin.base)
-        case .glass:
-            AnyShapeStyle(LinearGradient(colors: [skin.light.opacity(0.95), skin.base.opacity(0.9), skin.dark.opacity(0.95)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-        case .lacquer:
-            AnyShapeStyle(LinearGradient(colors: [skin.light, skin.base, skin.dark], startPoint: .top, endPoint: .bottom))
-        case .gold:
-            AnyShapeStyle(LinearGradient(colors: [skin.light, skin.base, skin.dark, skin.base],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+struct RackBody: View {
+    let skin: RackSkin
+    var compact = false
+
+    var body: some View {
+        if let design = skin.atelier {
+            AtelierRack(design: design)
+                .clipShape(RoundedRectangle(cornerRadius: compact ? 6 : 10))
+                .shadow(color: .black.opacity(compact ? 0.32 : 0.6), radius: compact ? 2 : 8, y: compact ? 2 : 6)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            standardBody
         }
     }
 
-    @ViewBuilder private var pattern: some View {
-        switch skin.finish {
-        case .grain:
-            Grain(light: skin.light, dark: skin.dark)
-        case .lacquer:
-            // Cilanın parlaması.
-            VStack {
-                LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 18)
-                Spacer()
-            }
-        case .glass:
-            // Kırılan ışık: çapraz parlak şeritler.
-            Canvas { context, size in
-                for (offset, width) in [(0.12, 26.0), (0.3, 8.0), (0.62, 34.0), (0.8, 10.0)] {
-                    var band = Path()
-                    let x = size.width * offset
-                    band.move(to: CGPoint(x: x, y: 0))
-                    band.addLine(to: CGPoint(x: x + width, y: 0))
-                    band.addLine(to: CGPoint(x: x + width - size.height * 0.6, y: size.height))
-                    band.addLine(to: CGPoint(x: x - size.height * 0.6, y: size.height))
-                    band.closeSubpath()
-                    context.fill(band, with: .color(.white.opacity(0.22)))
-                }
-            }
-        case .pearl:
-            ZStack {
-                Grain(light: skin.base.mix(with: .white, by: 0.12), dark: skin.base.mix(with: .black, by: 0.2))
-                Canvas { context, size in
-                    let step: CGFloat = 14
-                    var row = 0
-                    var y: CGFloat = 4
-                    while y < size.height {
-                        var x: CGFloat = row % 2 == 0 ? 4 : 4 + step / 2
-                        while x < size.width {
-                            var diamond = Path()
-                            diamond.move(to: CGPoint(x: x, y: y))
-                            diamond.addLine(to: CGPoint(x: x + 3, y: y + 4))
-                            diamond.addLine(to: CGPoint(x: x, y: y + 8))
-                            diamond.addLine(to: CGPoint(x: x - 3, y: y + 4))
-                            diamond.closeSubpath()
-                            let shade = Int(x + y) % 3 == 0 ? skin.dark : skin.light
-                            context.fill(diamond, with: .color(shade.opacity(0.75)))
-                            x += step
+    private var standardBody: some View {
+        let scale: CGFloat = compact ? 0.62 : 1
+        let shape = RoundedRectangle(cornerRadius: skin.corner * scale)
+        return shape.fill(skin.dark)
+            .overlay {
+                shape.fill(surface)
+                    .overlay { texture }
+                    .overlay {
+                        // Gömme yüzey: iç gölge ve kenarda ince, kesintisiz bir kakma.
+                        shape.inset(by: 5 * scale)
+                            .strokeBorder(.black.opacity(0.4), lineWidth: 3 * scale)
+                            .blur(radius: 2.5 * scale)
+                        shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .clear, .black.opacity(0.43)],
+                                                          startPoint: .top, endPoint: .bottom), lineWidth: 2 * scale)
+                        if skin.trim != nil {
+                            shape.inset(by: 3 * scale).strokeBorder(skin.metal, lineWidth: 1.6 * scale)
                         }
-                        y += 10
-                        row += 1
+                    }
+                    .overlay {
+                        if let insignia = skin.insignia {
+                            VStack(spacing: 0) {
+                                ForEach(0..<2, id: \.self) { _ in
+                                    HStack(spacing: 6 * scale) {
+                                        ForEach(0..<3, id: \.self) { index in
+                                            Image(systemName: insignia)
+                                                .font(.system(size: (index == 1 ? 16 : 9) * scale))
+                                        }
+                                    }
+                                    .frame(maxHeight: .infinity)
+                                }
+                            }
+                            .foregroundStyle(skin.metal)
+                            .opacity(0.52)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    .clipShape(shape)
+                    .padding(.bottom, 4 * scale)
+            }
+            .shadow(color: .black.opacity(compact ? 0.32 : 0.48), radius: compact ? 2 : 8, y: compact ? 2 : 6)
+            .allowsHitTesting(false)
+    }
+
+    private var surface: LinearGradient {
+        switch skin.finish {
+        case .glass, .gold:
+            LinearGradient(colors: [skin.dark, skin.base, skin.light, skin.base, skin.dark, skin.base, skin.light, skin.base],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        default:
+            LinearGradient(colors: [skin.light, skin.base, skin.dark, skin.base, skin.dark],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    @ViewBuilder private var texture: some View {
+        switch skin.finish {
+        case .wood, .pearl:
+            Grain(skin: skin)
+            if skin.finish == .pearl { Inlay(skin: skin) }
+        case .diamond:
+            Inlay(skin: skin)
+        case .lacquer, .gold, .glass:
+            Canvas { ctx, size in
+                let h = size.height
+                let glossy = skin.finish == .lacquer
+                let span = glossy ? h * 1.6 : h * 0.76
+                for x in stride(from: 0.0 as CGFloat, to: size.width + h, by: span) {
+                    var band = Path()
+                    band.move(to: CGPoint(x: x, y: 0))
+                    band.addLine(to: CGPoint(x: x + span * 0.37, y: 0))
+                    band.addLine(to: CGPoint(x: x - h * 0.67 + span * 0.37, y: h))
+                    band.addLine(to: CGPoint(x: x - h * 0.67, y: h))
+                    band.closeSubpath()
+                    ctx.fill(band, with: .linearGradient(Gradient(colors: [.white.opacity(glossy ? 0.12 : 0.38), .clear]),
+                                                        startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+                    if skin.finish == .glass {
+                        var facet = Path()
+                        facet.move(to: CGPoint(x: x, y: 0))
+                        facet.addLine(to: CGPoint(x: x + span, y: h))
+                        facet.addLine(to: CGPoint(x: x - span, y: h))
+                        ctx.fill(facet, with: .color(.white.opacity(0.13)))
+                    }
+                }
+                if skin.finish == .gold {
+                    for x in stride(from: -h, to: size.width + h, by: 7) {
+                        for sign: CGFloat in [-1, 1] {
+                            var line = Path()
+                            line.move(to: CGPoint(x: x, y: 0))
+                            line.addLine(to: CGPoint(x: x + h * sign, y: h))
+                            ctx.stroke(line, with: .color(skin.dark.opacity(0.22)), lineWidth: 0.6)
+                        }
                     }
                 }
             }
-        case .gold:
-            // Kazıma: ince çapraz çizgiler.
-            Canvas { context, size in
-                var x: CGFloat = -size.height
-                while x < size.width {
-                    var line = Path()
-                    line.move(to: CGPoint(x: x, y: size.height))
-                    line.addLine(to: CGPoint(x: x + size.height, y: 0))
-                    context.stroke(line, with: .color(skin.dark.opacity(0.25)), lineWidth: 1)
-                    x += 9
+        }
+    }
+}
+
+/// Yatay damarların aralığı ve kıvrımı sabit. Taşlar hareket ederken doku değişmez.
+private struct Grain: View {
+    let skin: RackSkin
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let step = size.height / 46
+            for i in -3...49 {
+                let t = CGFloat(i)
+                let y = (t + 0.4 * sin(3.7 * t)) * step
+                let bend = step * (3 + sin(t * 0.2) * 6)
+                var grain = Path()
+                grain.move(to: CGPoint(x: 0, y: y))
+                grain.addCurve(to: CGPoint(x: w * 0.55, y: y + step * sin(t)),
+                               control1: CGPoint(x: w * 0.23, y: y + bend),
+                               control2: CGPoint(x: w * 0.37, y: y - bend))
+                grain.addQuadCurve(to: CGPoint(x: w, y: y), control: CGPoint(x: w * 0.76, y: y + bend * 0.6))
+                let tone = i.isMultiple(of: 3) ? skin.light : skin.dark
+                ctx.stroke(grain, with: .color(tone.opacity(0.26)), lineWidth: step * (0.48 + 0.29 * cos(t)))
+            }
+        }
+    }
+}
+
+/// Sedefte sekiz yapraklı rozetler, lacivert üstünde kesme elmaslar.
+private struct Inlay: View {
+    let skin: RackSkin
+
+    var body: some View {
+        Canvas { ctx, size in
+            let columns = max(1, Int((size.width / (size.height * 0.38)).rounded()))
+            let step = size.width / CGFloat(columns)
+            let unit = size.height / 4
+            let gem = skin.finish == .diamond
+            let colors = gem ? [Color.white, Color(hex: 0x8AD9FF), Color(hex: 0x6381ED)] :
+                               [Color(hex: 0xFFF6CB), Color(hex: 0xE3FFF8), Color(hex: 0xBAA6B4)]
+            for row in 0..<2 {
+                for col in 0..<columns {
+                    var stamp = ctx
+                    stamp.translateBy(x: (CGFloat(col) + 0.5) * step, y: (CGFloat(row) * 2 + 1) * unit)
+                    if col < columns - 1 {
+                        let dot = CGRect(x: step / 2 - unit * 0.05, y: -unit * 0.05, width: unit * 0.1, height: unit * 0.1)
+                        stamp.fill(Path(ellipseIn: dot), with: .color(colors[0].opacity(0.6)))
+                    }
+                    for i in 0..<8 {
+                        var leaf = Path()
+                        leaf.move(to: CGPoint(x: 0, y: -unit * 0.06))
+                        leaf.addLine(to: CGPoint(x: -unit * 0.075, y: -unit * 0.18))
+                        leaf.addLine(to: CGPoint(x: 0, y: -unit * (gem && i % 2 == 1 ? 0.19 : 0.34)))
+                        leaf.addLine(to: CGPoint(x: unit * 0.075, y: -unit * 0.18))
+                        leaf.closeSubpath()
+                        stamp.fill(leaf, with: .color(colors[i % 3].opacity(0.68)))
+                        stamp.rotate(by: .degrees(45))
+                    }
                 }
             }
         }
     }
 }
 
-/// Ahşap damarları: ince, düzensiz aralıklı dikey çizgiler.
-private struct Grain: View {
-    let light: Color
-    let dark: Color
-
-    var body: some View {
-        Canvas { context, size in
-            var x: CGFloat = 0
-            var step = 0
-            while x < size.width {
-                let width: CGFloat = [1.5, 3, 2, 4, 1][step % 5]
-                let color = step % 3 == 0 ? light : dark
-                context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)),
-                             with: .color(color.opacity(0.55)))
-                x += width + [4, 6, 3, 7, 5][step % 5]
-                step += 1
-            }
-        }
-    }
-}
-
-/// Mağazadaki küçük ıstaka önizlemesi: iki sıra, arada boşluklu birkaç taş.
+/// Aynı malzemeleri kullanan küçük vitrin örneği ve 15 yuvalı deneme ıstakası.
 struct RackPreview: View {
     let skin: RackSkin
+    var compact = true
+
+    private typealias Piece = (TileColor, Int)
+    private static let upper: [Piece?] = [
+        (.red, 5), (.red, 6), (.red, 7), nil, nil, (.blue, 9), (.black, 9), (.red, 9),
+        nil, nil, nil, nil, (.yellow, 11), (.yellow, 12), nil
+    ]
+    private static let lower: [Piece?] = [
+        nil, nil, (.blue, 10), (.blue, 11), (.blue, 12), nil, nil, nil,
+        (.black, 2), (.yellow, 2), (.blue, 2), nil, nil, nil, nil
+    ]
 
     var body: some View {
-        VStack(spacing: 5) {
-            row([1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1])
-            row([0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1])
+        VStack(spacing: compact ? 4 : 7) {
+            row(Self.upper)
+            row(Self.lower)
         }
-        .padding(.horizontal, 7)
-        .padding(.top, 6)
-        .padding(.bottom, 9)
-        .background(RackBody(skin: skin, shadow: false))
+        .padding(.horizontal, compact ? 7 : 10)
+        .padding(.top, compact ? 5 : 8)
+        .padding(.bottom, compact ? 8 : 12)
+        .background(RackBody(skin: skin, compact: compact))
+        .accessibilityHidden(true)
     }
 
-    private func row(_ filled: [Int]) -> some View {
-        HStack(spacing: 2) {
-            ForEach(filled.indices, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(filled[index] == 1
-                          ? AnyShapeStyle(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .top, endPoint: .bottom))
-                          : AnyShapeStyle(.black.opacity(0.1)))
-                    .frame(width: 11, height: 15)
+    private func row(_ tiles: [Piece?]) -> some View {
+        let scale: CGFloat = compact ? 0.5 : 1
+        let height: CGFloat = compact ? 2 : 3
+        return HStack(spacing: compact ? 2 : 3) {
+            ForEach(0..<(compact ? 8 : tiles.count), id: \.self) { index in
+                if let (color, value) = tiles[index] {
+                    SampleTile(color: color, value: value, size: scale)
+                } else {
+                    Color.clear.frame(width: 34 * scale, height: 48 * scale)
+                }
             }
         }
-        .padding(.bottom, 2)
-        .overlay(alignment: .bottom) { Rectangle().fill(skin.ledge).frame(height: 2) }
+        .padding(.bottom, height)
+        .overlay(alignment: .bottom) { RackLedge(skin: skin).frame(height: height) }
     }
 }

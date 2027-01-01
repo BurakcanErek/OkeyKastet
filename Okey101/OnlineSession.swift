@@ -3,12 +3,24 @@ import Foundation
 /// Çevrimiçi masa bağlantısı (WebSocket). Sunucu mesajlarını ana iş parçacığında yayar.
 @MainActor @Observable
 final class OnlineSession {
+    enum PairSearch: Equatable {
+        case connecting
+        case invitation(name: String, expires: Date)
+        case searching(players: Int, partner: String?, botsAt: Date)
+    }
+
+    var pairSearch: PairSearch? {
+        if case let .paired(search) = phase { return search }
+        return nil
+    }
+
     enum Phase: Equatable {
         case idle
         case connecting
         case lobby(OnlineLobby)
         /// Hızlı maç sırasında; sıradaki oyuncu sayısı ve eksik koltuklara botların oturacağı an.
         case matching(players: Int, botsAt: Date?)
+        case paired(PairSearch)
         case playing
         case failed(String)
     }
@@ -84,6 +96,9 @@ final class OnlineSession {
         connect(then: .join(code: code, supportsPairs: true, partnerInviteID: partnerInviteID))
     }
     func quickMatch() { connect(then: .quickMatch) }
+    func quickPaired() { connect(then: .quickPaired) }
+    func invitePaired(_ friend: FriendInfo) { connect(then: .invitePaired(friendID: friend.id)) }
+    func acceptPaired(_ invite: QuickInvite) { connect(then: .acceptPaired(inviteID: invite.id)) }
 
     /// Hızlı maç sırasından çıkar.
     func cancelMatch() {
@@ -125,7 +140,11 @@ final class OnlineSession {
 
     private func connect(then first: ClientMessage) {
         disconnect()
-        phase = first == .quickMatch ? .matching(players: 1, botsAt: nil) : .connecting
+        switch first {
+        case .quickMatch: phase = .matching(players: 1, botsAt: nil)
+        case .quickPaired, .invitePaired, .acceptPaired: phase = .paired(.connecting)
+        default: phase = .connecting
+        }
         open(then: first)
     }
 
@@ -142,6 +161,7 @@ final class OnlineSession {
                     let message = try await task.receive()
                     guard case let .string(text) = message,
                           let decoded = try? JSONDecoder().decode(ServerMessage.self, from: Data(text.utf8)) else { continue }
+                    guard !Task.isCancelled, self?.task === task else { return }
                     self?.handle(decoded)
                 } catch {
                     if !Task.isCancelled { self?.connectionLost(task) }
@@ -157,6 +177,13 @@ final class OnlineSession {
             if case .matching = phase {
                 phase = .matching(players: players, botsAt: botsIn.map { Date.now.addingTimeInterval(TimeInterval($0)) })
             }
+        case let .partnerPending(name, seconds):
+            guard pairSearch != nil else { return }
+            phase = .paired(.invitation(name: name, expires: .now.addingTimeInterval(Double(seconds))))
+        case let .pairedMatching(players, partner, seconds):
+            guard pairSearch != nil else { return }
+            phase = .paired(.searching(players: players, partner: partner,
+                                       botsAt: .now.addingTimeInterval(Double(seconds))))
         case let .result(result):
             lastResult = result
         case let .lobby(lobby):
@@ -179,7 +206,10 @@ final class OnlineSession {
             chips = balance
             onTurnExtended?(balance)
         case let .failure(text):
-            if isReconnecting {
+            if pairSearch != nil {
+                closeSocket()
+                phase = .failed(text == "Mesaj anlaşılamadı." ? "Eşli hızlı maç bu sunucuda henüz açık değil." : text)
+            } else if isReconnecting {
                 // Koltuk artık yok (masa kapanmış): yeniden denemenin anlamı yok.
                 seatKey = nil
                 closeSocket()

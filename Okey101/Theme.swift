@@ -123,26 +123,26 @@ extension Color {
     }
 }
 
-/// Ahşap çerçeve içinde keçe masa; tüm ekranların zemini.
+/// Menüde uygulama paleti, oyunda seçili masa kullanılır.
 struct FeltTable<Content: View>: View {
-    /// Oyun masasında true: mağazadan seçilen keçe kullanılır. Menü ve diğer ekranlar temanın kendi zeminini kullanır.
-    var usesTableSkin = false
+    var table: TableSkin? = nil
     @ViewBuilder var content: Content
-    /// Mağazadan seçilen masa keçesi.
-    @AppStorage(TableSkin.storageKey) private var style = 0
 
     var body: some View {
         ZStack {
-            // Keçe ekranın kenarlarına kadar uzanır; çerçeve çizgisi yok, kenarlar yalnızca yumuşakça kararır.
-            Rectangle()
-                .fill(TableSkin.skin(usesTableSkin ? style : 0).felt)
-                .overlay(
+            Group {
+                if let table {
+                    table.cloth.resizable()
+                } else {
                     Rectangle()
-                        .stroke(.black.opacity(0.35), lineWidth: 40)
-                        .blur(radius: 30)
-                )
-                .clipped()
-                .ignoresSafeArea()
+                        .fill(TableSkin.menuFelt)
+                        .overlay(Rectangle().stroke(.black.opacity(0.35), lineWidth: 40).blur(radius: 30))
+                        .clipped()
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
             content
         }
     }

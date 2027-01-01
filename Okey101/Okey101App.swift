@@ -9,7 +9,7 @@ struct Okey101App: App {
         WindowGroup {
             ZStack {
                 // iPad'de ölçeklenen tuvalin dışında kalan (durum çubuğu) şeritler de keçe olsun.
-                Rectangle().fill(TableSkin.skin(0).felt).ignoresSafeArea()
+                Rectangle().fill(TableSkin.menuFelt).ignoresSafeArea()
                 ScaledCanvas {
                     RootView()
                 }

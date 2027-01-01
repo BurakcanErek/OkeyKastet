@@ -61,7 +61,7 @@ final class GameModel {
     var avatars: [Int?] { onlineState?.avatars.map(Optional.some) ?? [nil, nil, nil, nil] }
     /// Hızlı maç (ödüllü, reytingli) mı?
     var isRanked: Bool { onlineState?.isRanked ?? false }
-    var isPaired: Bool { onlineState?.paired == true && !isRanked }
+    var isPaired: Bool { onlineState?.paired == true }
     /// Bu turda daha kaç kez ek süre alınabilir.
     var extensionsLeft: Int { onlineState?.extensionsLeft ?? 0 }
     /// Şimdi çiple ek süre alınabilir mi (çevrimiçi, sıra bende, süre işliyor)?
@@ -742,14 +742,15 @@ final class GameModel {
     var standings: [KastetStanding] {
         let scores = runningTotals
         if isPaired { return KastetStanding.ordered(KastetTeams.totals(scores)) }
-        guard isRanked, let state = onlineState, matchResult?.practice != true else {
-            return KastetStanding.ordered(scores)
+        guard isRanked, let state = onlineState else { return KastetStanding.ordered(scores) }
+        if let official = matchResult?.seatPlaces {
+            return KastetStanding.ordered(scores, official: official)
         }
         // Geçici olarak botun devraldığı oyuncu sıralamada kalır.
         let bots = Set(state.isBot.indices.filter { state.isBot[$0] && !state.away[$0] })
         // Tek insanlı alıştırmada, yerel oyundaki gibi tüm masa yarışır.
         if scores.count - bots.count <= 1 { return KastetStanding.ordered(scores) }
-        return KastetStanding.ordered(scores, bots: bots, official: matchResult?.seatPlaces)
+        return KastetStanding.ordered(scores, bots: bots)
     }
 
     /// Başlık ve sonuç listesi aynı birincileri gösterir.

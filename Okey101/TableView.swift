@@ -10,6 +10,9 @@ struct TableView: View {
     let onRestart: (() -> Void)?
 
     @State private var model: GameModel
+    @AppStorage(TableSkin.storageKey) private var tableStyle = 0
+    @Environment(\.shopLook) private var shopLook
+    private var tableSkin: TableSkin { TableSkin(shopLook?.table ?? tableStyle) }
 
     /// Çevrimiçi masa: model sunucu bağlantısıyla dışarıda kurulur.
     init(model: GameModel, onExit: @escaping () -> Void) {
@@ -59,7 +62,7 @@ struct TableView: View {
             let rackScale = min(1, (geo.size.width - 250) / (CGFloat(GameModel.slotsPerRow) * 37 + 20))
             // Istakanın gerçek genişliği (yuva 34 × ölçek, aralık 3, yan boşluk 10 + 10).
             let rackWidth = CGFloat(GameModel.slotsPerRow) * 34 * rackScale + CGFloat(GameModel.slotsPerRow - 1) * 3 + 20
-            FeltTable(usesTableSkin: true) {
+            FeltTable(table: tableSkin) {
                 VStack(spacing: 6) {
                     header
                     HStack(alignment: .top, spacing: 8) {
@@ -130,7 +133,7 @@ struct TableView: View {
                 }
 
                 if confirmsExit {
-                    ExitConfirm(ranked: model.isRanked, onExit: exit) {
+                    ExitConfirm(ranked: model.isRanked, paired: model.isPaired, onExit: exit) {
                         withAnimation(.snappy(duration: 0.25)) { confirmsExit = false }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -139,7 +142,7 @@ struct TableView: View {
             .animation(.snappy(duration: 0.3), value: model.outcome == nil)
             .coordinateSpace(.named(DragController.space))
             .foregroundStyle(Theme.cream)
-            .onAppear { model.begin() }
+            .onAppear { if shopLook == nil { model.begin() } }
             .onChange(of: model.isMyTurn && !model.game.isOver) { _, mine in
                 guard mine else { return }
                 turnSerial += 1
@@ -314,6 +317,7 @@ struct TableView: View {
             .animation(.snappy, value: tileSize)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { tableSkin.inlay }
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(Theme.brass.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
@@ -461,6 +465,11 @@ struct TableView: View {
     }
 
     private var statusText: String {
+        if let shopLook {
+            return shopLook.showsControls
+                ? "Önizleme · Tam ekran için masaya dokun"
+                : "Önizleme · Seçenekler için masaya dokun"
+        }
         if model.online?.isReconnecting == true { return "Bağlantı koptu — yeniden bağlanılıyor…" }
         if model.game.isOver { return "El bitti" }
         guard model.isMyTurn else { return "\(model.names[model.game.current]) oynuyor…" }
@@ -508,6 +517,8 @@ struct TableView: View {
                     .monospacedDigit()
                 Text("taş").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
             }
+            .padding(.horizontal, 9)
+            .background(Capsule().fill(Theme.woodPanel.opacity(0.92)).padding(.vertical, -2))
         }
         .frame(width: 74)
     }
@@ -635,6 +646,7 @@ private struct NewMeldZone: View {
 private struct ExitConfirm: View {
     /// Hızlı maç: çıkan sonuncu sayılır, ödül alamaz.
     let ranked: Bool
+    let paired: Bool
     let onExit: () -> Void
     let onCancel: () -> Void
 
@@ -651,9 +663,9 @@ private struct ExitConfirm: View {
                 Text("Masadan çıkılsın mı?")
                     .font(Theme.display(22))
                     .foregroundStyle(Theme.brassLight)
-                Text(ranked
-                     ? "Yerine bot oynar ve sonuncu sayılırsın; ödül alamazsın."
-                     : "Yerine bot oynar; bu oyuna geri dönemezsin.")
+                Text(ranked && paired ? "Yerine bot oynar. Takımın kazansa da ödül alamazsın."
+                     : ranked ? "Yerine bot oynar ve sonuncu sayılırsın. Ödül alamazsın."
+                     : "Yerine bot oynar. Bu oyuna geri dönemezsin.")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -858,8 +870,16 @@ private struct ScoreOverlay: View {
     /// Oyunu kazandı ya da hızlı maçta ilk ikiye girdi: puan istemek için iyi an.
     private var happyEnd: Bool {
         guard model.isGameOver else { return false }
-        if model.isPaired { return model.leaders == [0, 2] }
-        if let result = model.matchResult { return result.place <= 2 }
+        if model.isPaired {
+            if model.isRanked {
+                guard let result = model.matchResult, result.inactive != true, result.practice != true else { return false }
+            }
+            return model.leaders == [0, 2]
+        }
+        if model.isRanked {
+            guard let result = model.matchResult else { return false }
+            return result.inactive != true && result.practice != true && result.place <= 2
+        }
         return model.leaders.contains(GameModel.human)
     }
 
@@ -936,7 +956,7 @@ private struct ScoreOverlay: View {
                     Text("\(place).").font(Theme.display(17))
                         .accessibilityLabel("\(place). sıra")
                 } else {
-                    Text("Bot").font(Theme.display(12))
+                    Text(model.profiles[row.id] == nil ? "Bot" : "—").font(Theme.display(12))
                 }
             }
             .frame(width: 52, height: 24)
@@ -981,15 +1001,18 @@ private struct ScoreOverlay: View {
 
     /// Hızlı maç sonucu: sıra, çip ve reyting değişimi.
     @ViewBuilder private var matchResult: some View {
-        if let result = model.matchResult, result.practice == true {
-            Text("Alıştırma maçı · çip ve reyting işlenmedi")
+        if let result = model.matchResult, result.inactive == true || result.practice == true {
+            Text(result.inactive == true ? "Hamle yapmadın · Çip ve reyting değişmedi"
+                                         : "Alıştırma maçı · Çip ve reyting değişmedi")
                 .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 12).padding(.vertical, 5)
                 .background(Capsule().fill(.black.opacity(0.25)))
         } else if let result = model.matchResult {
             HStack(spacing: 14) {
-                Text("\(result.place). sıra")
+                Text(model.isPaired ? (model.leaders.count == 4 ? "Berabere" : "\(result.place). takım")
+                                    : "\(result.place). sıra")
                 Label(Self.signed(result.chips) + " çip", systemImage: "circle.circle.fill")
                     .foregroundStyle(result.chips >= 0 ? Theme.brassLight : Color(hex: 0xF08A7E))
                 Label(Self.signed(result.rating) + " reyting", systemImage: "chart.line.uptrend.xyaxis")
@@ -1008,6 +1031,7 @@ private struct ScoreOverlay: View {
 
     private var title: String {
         if model.isGameOver {
+            if model.isRanked && model.matchResult == nil { return "Maç tamamlandı" }
             let leaders = model.leaders
             if model.isPaired {
                 if leaders.count == 4 { return "Takımlar berabere" }
@@ -1024,6 +1048,16 @@ private struct ScoreOverlay: View {
 
     private var subtitle: String {
         if !model.isGameOver { return "El \(model.handNumber) / \(model.handCount) · En düşük toplam önde" }
+        if model.isPaired && model.isRanked {
+            if model.matchResult?.practice == true { return "Ödül için iki takımda da birer oyuncu hamle yapmalı" }
+            return "Eşlerin puanları toplanır · En düşük toplam kazanır"
+        }
+        if model.isRanked, let result = model.matchResult, result.seatPlaces != nil {
+            if result.practice == true { return "Derece için en az iki oyuncu hamle yapmalı" }
+            if model.standings.contains(where: { $0.place == nil }) {
+                return "Sıralamaya yalnızca hamle yapan oyuncular girer"
+            }
+        }
         if model.handCount > 1 { return "Son el · " + handResult }
         if model.isRanked && model.standings.contains(where: { $0.place == nil }) {
             return "En düşük puan kazanır · Botlar sıralamaya dahil değil"
@@ -1183,21 +1217,21 @@ private struct ReactionCorner: View {
     }
 
     private var palette: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 5), count: 4), spacing: 5) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 5), count: 4), spacing: 5) {
             ForEach(Reactions.all.indices, id: \.self) { index in
                 let parts = Self.split(Reactions.all[index])
                 Button {
                     onPick(index)
                     withAnimation(.snappy(duration: 0.2)) { isOpen = false }
                 } label: {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 1) {
                         Text(parts.emoji).font(.system(size: 17))
                         Text(parts.text)
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.cream)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .frame(maxWidth: .infinity).frame(height: 44)
                     .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.07)))
                 }
                 .buttonStyle(.plain)
@@ -1286,7 +1320,9 @@ private struct OpponentProfile: View {
                     stat("Kazanma %", profile.games == 0 ? 0 : profile.wins * 100 / profile.games)
                 }
                 HStack(spacing: 14) {
-                    RackPreview(skin: RackSkin.skin(equipped(.rack))).frame(height: 56)
+                    RackPreview(skin: RackSkin.skin(equipped(.rack)))
+                        .environment(\.tileSkin, TileSkin.skin(equipped(.tiles)))
+                        .frame(height: 56)
                     VStack(alignment: .leading, spacing: 4) {
                         detail("Istaka", .rack)
                         detail("Masa", .table)

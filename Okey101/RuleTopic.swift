@@ -16,7 +16,9 @@ struct RuleTopic: Identifiable {
             "Bitiren −50 yazar; diğerleri ellerinde kalan sayıların toplamını yazar. Okey 25 sayılır.",
             "Belirlenen el sayısı sonunda toplamı en düşük olan kazanır.",
         ]),
-        RuleTopic(title: "Eşli Kastet", icon: "person.2.fill", summary: "Arkadaş masasında ikiye iki oyna", lines: [
+        RuleTopic(title: "Eşli Kastet", icon: "person.2.fill", summary: "Hızlı maçta veya özel masada ikiye iki oyna", lines: [
+            "Eşli hızlı maçta Rastgele eş bul ile tek başına sıraya gir. Arkadaşla oyna ile bir arkadaşını seç. Daveti kabul edince birlikte rakip ararsınız.",
+            "Boş koltuklara bot oturur. Çip ve reyting için iki takımda da en az bir gerçek oyuncu hamle yapmalı. Hamle yapmazsan ödül alamazsın.",
             "Çevrimiçi ekranda Eşli 2×2 ile masa kur. Bir arkadaşını eş olarak çağırabilir ya da masaya katılan birini Eş seç ile karşına alabilirsin.",
             "Karşındaki oyuncu eşin. Herkes yalnızca kendi ıstakasını görür. Sıra ve per kuralları aynıdır.",
             "Takım puanınız ikinizin puanlarının toplamıdır. Örneğin sen bitirirsen ve eşinde 30 puan kalırsa bu el takımınıza −20 yazılır.",

@@ -2,7 +2,7 @@ import AuthenticationServices
 import SwiftUI
 
 /// Çevrimiçi oyun: önce giriş (Apple ya da misafir), sonra profil ekranı — çip, reyting, avatar.
-/// Buradan arkadaşlarla özel masa kurulur ya da koda katılınır; altta hızlı maç (4 gerçek oyuncu, ücretsiz, ödüllü).
+/// Tekli ve eşli hızlı maçlar ödüllüdür. Özel masaya davet veya kodla katılınır.
 /// Oyun başlayınca aynı masa ekranında oynanır, masadan kalkınca profile dönülür.
 struct OnlineView: View {
     let onExit: () -> Void
@@ -37,7 +37,6 @@ struct OnlineView: View {
         }
     }
     @State private var confirmsDelete = false
-    /// Mağaza sekmesi; nil: çip paketleri.
     @State private var shopKind: ShopKind? = .rack
     @State private var chipShop = ChipShop()
     @State private var rewarded = RewardedChips()
@@ -45,6 +44,9 @@ struct OnlineView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Mağazada onay bekleyen ürün (ilk dokunuş fiyatı gösterir, ikincisi satın alır).
     @State private var pendingPurchase: String?
+    @State private var previewItem: ShopItem?
+    @State private var choosingPair = false
+    private var pairPanelVisible: Bool { choosingPair || session.pairSearch != nil }
     @FocusState private var editsName: Bool
     @FocusState private var editsCode: Bool
 
@@ -57,7 +59,23 @@ struct OnlineView: View {
             } else {
                 FeltTable { content.padding(.horizontal, 36).padding(.vertical, 10) }
                     .transition(.opacity)
-                    .allowsHitTesting(rewarded.phase != .preparing && rewarded.phase != .showing)
+                    .allowsHitTesting(previewItem == nil && !pairPanelVisible && rewarded.phase != .preparing && rewarded.phase != .showing)
+                    .accessibilityHidden(previewItem != nil || pairPanelVisible)
+                if pairPanelVisible {
+                    PairedQuickPanel(account: account, session: session, onClose: {
+                        choosingPair = false
+                        if session.pairSearch != nil { session.cancelMatch() }
+                    }, onFriends: {
+                        choosingPair = false
+                        page = .friends
+                    })
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+                if let previewItem, let profile = account.profile, page == .shop {
+                    ShopFittingRoom(item: previewItem, profile: profile) {
+                        self.previewItem = nil
+                    }
+                }
                 if rewarded.phase == .preparing {
                     Color.black.opacity(0.55).ignoresSafeArea()
                     VStack(spacing: 14) {
@@ -86,7 +104,14 @@ struct OnlineView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: session.phase)
+        .onChange(of: account.accountID) {
+            previewItem = nil
+            choosingPair = false
+            if session.pairSearch != nil { session.cancelMatch() }
+        }
         .onChange(of: session.phase) {
+            previewItem = nil
+            choosingPair = false
             if session.phase == .playing, model == nil, let state = session.latestState {
                 withAnimation { model = GameModel(online: session, state: state) }
             }
@@ -119,6 +144,7 @@ struct OnlineView: View {
         }
         .onChange(of: scenePhase) { _, value in
             if value == .active, session.phase == .idle {
+                Task { await account.refreshFriends() }
                 Task { await rewarded.refresh(account) }
             }
         }
@@ -191,7 +217,19 @@ struct OnlineView: View {
                             }
                         }
                         // Masa çağrısı sayfanın üstünde yüzer (yatay ekranda yer dar).
-                        if let invite = pendingInvite {
+                        if let quick = pendingQuickInvite {
+                            QuickInviteBanner(invite: quick) {
+                                dismissedInvites.insert(quick.id)
+                                editsCode = false
+                                page = .home
+                                session.acceptPaired(quick)
+                            } onDecline: {
+                                dismissedInvites.insert(quick.id)
+                                Task { await account.declinePaired(quick) }
+                            }
+                            .frame(maxWidth: 520)
+                            .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                        } else if let invite = pendingInvite {
                             InviteBanner(invite: invite) {
                                 dismissedInvites.insert(invite.id)
                                 withAnimation(.snappy(duration: 0.25)) { page = .home }
@@ -204,7 +242,7 @@ struct OnlineView: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
-                    .animation(.snappy(duration: 0.25), value: pendingInvite?.id)
+                    .animation(.snappy(duration: 0.25), value: pendingQuickInvite?.id ?? pendingInvite?.id)
                 }
             } else {
                 signIn
@@ -220,6 +258,10 @@ struct OnlineView: View {
     }
 
     /// Gösterilecek ilk masa çağrısı.
+    private var pendingQuickInvite: QuickInvite? {
+        account.friends?.quickInvites?.first { !dismissedInvites.contains($0.id) }
+    }
+
     private var pendingInvite: TableInvite? {
         account.friends?.invites.first { !dismissedInvites.contains($0.id) }
     }
@@ -362,7 +404,13 @@ struct OnlineView: View {
             profileCard(profile)
                 .frame(width: 280)
             VStack(spacing: 12) {
-                quickMatchButton(profile)
+                HStack(spacing: 10) {
+                    quickButton(paired: false) { session.quickMatch() }
+                    quickButton(paired: true) {
+                        editsCode = false
+                        withAnimation(.snappy(duration: 0.2)) { choosingPair = true }
+                    }
+                }
                 friendsCard
             }
             .frame(maxWidth: .infinity)
@@ -567,24 +615,20 @@ struct OnlineView: View {
         .woodPanel(cornerRadius: 16)
     }
 
-    private func quickMatchButton(_ profile: PlayerProfile) -> some View {
-        Button { session.quickMatch() } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 22, weight: .heavy))
-                    .frame(width: 46, height: 46)
-                    .background(Circle().fill(.black.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Hızlı maç").font(Theme.display(24))
-                    Text("4 oyuncu · \(Chips.quickHands) el · ücretsiz · ilk ikiye ödül çipi")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .opacity(0.75)
+    private func quickButton(paired: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                HStack(spacing: 6) {
+                    Image(systemName: paired ? "person.2.fill" : "bolt.fill").font(.system(size: 17, weight: .bold))
+                    Text(paired ? "Eşli hızlı maç" : "Hızlı maç").font(Theme.display(19))
                 }
-                Spacer()
+                Text(paired ? "2’ye 2 · Ücretsiz" : "Tekli · Ücretsiz")
+                    .font(.system(size: 12, weight: .bold, design: .rounded)).opacity(0.80)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 6)
         }
         .buttonStyle(KahvehaneButtonStyle(kind: .brass, height: 84))
+        .accessibilityHint(paired ? "Rastgele eş bul veya arkadaşını davet et" : "Tekli maç ara")
     }
 
     // MARK: Mağaza
@@ -609,22 +653,28 @@ struct OnlineView: View {
                             pendingPurchase = nil
                         }
                     } label: {
-                        Label(kind?.title ?? "Çip", systemImage: kind?.icon ?? "circle.circle.fill")
+                        ViewThatFits(in: .horizontal) {
+                            Label(kind?.title ?? "Çip", systemImage: kind?.icon ?? "circle.circle.fill").fixedSize()
+                            Text(kind?.title ?? "Çip")
+                        }
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: shopKind == kind ? .brass : .wood, height: 34))
-                    .frame(width: kind == nil ? 82 : 112)
+                    .frame(maxWidth: kind == nil ? 82 : 112)
+                    .accessibilityAddTraits(shopKind == kind ? .isSelected : [])
                 }
                 Spacer()
                 HStack(spacing: 6) {
                     ChipIcon(size: 20)
                     Text(profile.chips, format: .number)
                         .font(.system(size: 18, weight: .heavy, design: .rounded).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(Theme.brassLight)
                         .contentTransition(.numericText())
                         .animation(.snappy, value: profile.chips)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(.black.opacity(0.25)))
+                .layoutPriority(1)
             }
             if let shopKind, ScaledCanvas<EmptyView>.isPad {
                 // iPad'de sayfa uzun: kartlar yana kaymak yerine alt alta dizilir, alttaki boşluk dolar.
@@ -661,11 +711,17 @@ struct OnlineView: View {
                         .foregroundStyle(Theme.brassLight)
                 }
             } else {
-                Text(shopKind == nil
-                     ? (chipShop.notice ?? "Çipler hemen hesabına eklenir. Apple ile giriş yaptıysan her cihazda seninle gelir.")
-                     : "Aldıkların hem çevrimiçi hem çevrimdışı oyunda kullanılır.")
+                Text(shopHint)
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
             }
+        }
+    }
+
+    private var shopHint: String {
+        switch shopKind {
+        case nil: chipShop.notice ?? "Çipler hemen hesabına eklenir. Apple ile giriş yaptıysan her cihazda seninle gelir."
+        case .rack, .tiles: "Görsele dokunarak ücretsiz dene. Istaka ve taşlar ayrı satılır."
+        case .table: "Görsele dokunarak masayı kendi ıstakan ve taşlarınla ücretsiz dene."
         }
     }
 
@@ -756,12 +812,28 @@ struct OnlineView: View {
         .shadow(color: featured ? Theme.brass.opacity(0.25) : .clear, radius: 8)
     }
 
-    @ViewBuilder private func shopPreview(_ item: ShopItem) -> some View {
-        switch item.kind {
-        case .rack: RackPreview(skin: RackSkin.skin(item.index))
-        case .table: TablePreview(skin: TableSkin.skin(item.index))
-        case .tiles: TilesPreview(skin: TileSkin.skin(item.index))
+    private func shopPreview(_ item: ShopItem, profileTileIndex: Int) -> some View {
+        Button {
+            pendingPurchase = nil
+            previewItem = item
+        } label: {
+            Group {
+                switch item.kind {
+                case .table:
+                    TablePreview(skin: TableSkin(item.index))
+                case .rack:
+                    RackPreview(skin: .skin(item.index))
+                        .environment(\.tileSkin, TileSkin.skin(item.atelier?.tiles.index ?? profileTileIndex))
+                case .tiles:
+                    TilesPreview(skin: .skin(item.index))
+                }
+            }
+            .frame(width: 164, height: 70)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.name) görünümünü masada dene")
+        .accessibilityHint("Satın almadan tam ekran önizlemeyi açar")
     }
 
     private func shopCard(_ item: ShopItem, _ profile: PlayerProfile) -> some View {
@@ -770,7 +842,7 @@ struct OnlineView: View {
         let affordable = profile.chips >= item.price
         let confirming = pendingPurchase == item.id
         return VStack(spacing: 10) {
-            shopPreview(item)
+            shopPreview(item, profileTileIndex: profile.equipped(.tiles))
                 .frame(height: 70)
                 .overlay(alignment: .topTrailing) {
                     if item.unlock != nil {
@@ -780,11 +852,21 @@ struct OnlineView: View {
                             .padding(5)
                             .background(Circle().fill(Theme.brass))
                             .offset(x: 6, y: -6)
+                            .allowsHitTesting(false)
                     }
                 }
-            Text(item.name)
-                .font(.system(size: 15, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.cream)
+            HStack(spacing: 5) {
+                if item.atelier != nil {
+                    Image(systemName: "diamond.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Theme.brass)
+                        .accessibilityHidden(true)
+                }
+                Text(item.name)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(item.atelier == nil ? Theme.cream : Theme.brassLight)
+            }
+            .lineLimit(1).minimumScaleFactor(0.82)
             Group {
                 if equipped {
                     Label("Kullanılıyor", systemImage: "checkmark")
@@ -820,15 +902,21 @@ struct OnlineView: View {
                         }
                     }
                     .buttonStyle(KahvehaneButtonStyle(kind: confirming ? .brass : .wood, height: 38))
+                    .accessibilityLabel("\(item.name), \(item.price) çip")
+                    .accessibilityHint(confirming ? "Satın almayı onaylar" : "Satın alma onayını açar")
                     .disabled(!affordable)
-                    .opacity(affordable ? 1 : 0.5)
                 }
             }
         }
         .padding(12)
         .frame(width: 196)
         .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.22)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(equipped ? Theme.brass : .clear, lineWidth: 2))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(equipped ? Theme.brass : (item.atelier != nil ? Theme.brass.opacity(0.48) : .clear),
+                              lineWidth: equipped ? 2 : 1)
+                .allowsHitTesting(false)
+        }
     }
 
     // MARK: Profil düzenleme
@@ -1348,8 +1436,8 @@ private struct MatchingPanel: View {
                             .monospacedDigit()
                             .contentTransition(.numericText(countsDown: true))
                     }
-                    Text(players > 1 ? "Botlar ödül ve reyting almaz; sıralama gerçek oyuncular arasında"
-                                     : "Tek başına: alıştırma maçı, çip ve reyting işlenmez")
+                    Text(players > 1 ? "Ödül ve reyting için en az iki oyuncu hamle yapmalı. Bot hamleleri sayılmaz."
+                                     : "Tek kişilik alıştırmada çip ve reyting değişmez")
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                 }

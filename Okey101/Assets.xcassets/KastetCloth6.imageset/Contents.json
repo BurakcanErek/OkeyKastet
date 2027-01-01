@@ -1,0 +1,16 @@
+{
+  "images": [
+    {
+      "filename": "phone6.jpg",
+      "idiom": "universal"
+    },
+    {
+      "filename": "pad6.jpg",
+      "idiom": "ipad"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
