@@ -22,6 +22,8 @@ final class SoundEngine {
         case win
         /// Hamle olmadı.
         case error
+        /// Su balonu patladı, domates yapıştı, terlik çarptı.
+        case splash, splat, slap
     }
 
     private let engine = AVAudioEngine()
@@ -104,6 +106,23 @@ final class SoundEngine {
         case .error:
             return buffer(seconds: 0.18) { t, _ in
                 sin(2 * .pi * 196 * t) * Self.env(t, attack: 0.005, decay: 0.05) * 0.22
+            }
+        case .splash:
+            return buffer(seconds: 0.5) { t, noise in
+                // Patlama, ardından saçılan su ve kalınlaşan bir "blop".
+                let pop = noise * Self.env(t, attack: 0, decay: 0.012) * 0.9
+                let spray = noise * Self.env(t, attack: 0.02, decay: 0.11) * 0.6
+                let blop = sin(2 * .pi * (230 * t + 22 * exp(-t / 0.05))) * Self.env(t, attack: 0.01, decay: 0.07) * 0.3
+                return pop + spray + blop
+            }
+        case .splat:
+            return buffer(seconds: 0.3) { t, noise in
+                Self.tock(t, freq: 150, decay: 0.045, gain: 0.6) + noise * Self.env(t, attack: 0.002, decay: 0.05) * 0.7
+            }
+        case .slap:
+            return buffer(seconds: 0.2) { t, noise in
+                noise * Self.env(t, attack: 0, decay: 0.014) * 1.3
+                    + Self.tock(t, freq: 980, decay: 0.012, gain: 0.35) + Self.tock(t, freq: 240, decay: 0.03, gain: 0.4)
             }
         }
     }

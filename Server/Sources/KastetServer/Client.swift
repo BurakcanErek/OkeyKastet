@@ -151,6 +151,9 @@ actor Client {
                 // Tur bu arada bitti: çip geri.
                 _ = try? await ledger.charge(payer, -TurnTime.cost)
             }
+        case let .throwItem(item, target):
+            guard let room else { return }
+            await throwItem(item, at: target, in: room, account: account)
         case let .chat(text):
             guard let room else { return }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -171,6 +174,31 @@ actor Client {
                 return
             }
             await room.handle(message, from: self)
+        }
+    }
+
+    /// Önce hak ve hedef denetlenir, sonra çip alınır, sonra fırlatılır. Arada el biterse çip geri verilir.
+    private func throwItem(_ item: Throwable, at target: Int, in room: Room, account: UUID) async {
+        switch await room.checkThrow(at: target, from: self) {
+        case let .refused(reason):
+            send(.failure(reason))
+        case let .allowed(payer, receiver):
+            let blocked = await blockedPlayers(of: account)
+            guard !blocked.contains(receiver) else {
+                send(.failure("Bu oyuncuya bir şey fırlatamazsın."))
+                return
+            }
+            let ledger = Ledger(database: services.database)
+            guard let balance = try? await ledger.charge(payer, item.cost) else {
+                send(.failure("Bunu fırlatmak için \(item.cost) çip gerekir."))
+                return
+            }
+            if let left = await room.throwItem(item, at: target, from: self, hiddenFrom: blocked) {
+                send(.throwPaid(chips: balance, left: left))
+            } else {
+                _ = try? await ledger.charge(payer, -item.cost)
+                send(.failure("Fırlatılamadı; çipin geri verildi."))
+            }
         }
     }
 

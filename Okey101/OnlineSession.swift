@@ -38,6 +38,10 @@ final class OnlineSession {
     @ObservationIgnored var onChat: ((Int, String) -> Void)?
     /// Ek süre alındı (yeni çip bakiyesi).
     @ObservationIgnored var onTurnExtended: ((Int) -> Void)?
+    /// Biri birine bir şey fırlattı (çeşit, fırlatan, hedef).
+    @ObservationIgnored var onThrown: ((Throwable, Int, Int) -> Void)?
+    /// Fırlatmamın çipi alındı (bu elde kalan hak).
+    @ObservationIgnored var onThrowPaid: ((Int) -> Void)?
     /// Masadayken değişen çip bakiyesi (profil ekranı izler).
     private(set) var chips: Int?
     /// Son hızlı maç sonucu (masa ekranı ve profil izler).
@@ -205,6 +209,11 @@ final class OnlineSession {
         case let .turnExtended(balance):
             chips = balance
             onTurnExtended?(balance)
+        case let .thrown(item, from, to):
+            onThrown?(item, from, to)
+        case let .throwPaid(balance, left):
+            chips = balance
+            onThrowPaid?(left)
         case let .failure(text):
             if pairSearch != nil {
                 closeSocket()

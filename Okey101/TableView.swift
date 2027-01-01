@@ -99,7 +99,10 @@ struct TableView: View {
                 .padding(.vertical, 8)
 
                 // Tepki balonları en üst katmanda: masanın ya da kartların arkasında kalmaz.
-                if model.isOnline { ReactionLayer(model: model, drag: drag) }
+                if model.isOnline {
+                    ThrowLayer(model: model, drag: drag)
+                    ReactionLayer(model: model, drag: drag)
+                }
 
                 FlightLayer(flights: flights, context: model.game.context)
                 DragOverlay(drag: drag, context: model.game.context, tileSize: rackScale)
@@ -126,7 +129,12 @@ struct TableView: View {
                 }
 
                 if let seat = shownProfile, let profile = model.profiles[seat] {
-                    OpponentProfile(profile: profile, account: account, onBlocked: { model.muteBlocked(id: $0) }) {
+                    OpponentProfile(profile: profile, account: account, throwsLeft: model.canThrow(at: seat) ? model.throwsLeft : nil,
+                                    onThrow: { item in
+                                        model.throwItem(item, at: seat)
+                                        withAnimation(.snappy(duration: 0.2)) { shownProfile = nil }
+                                    },
+                                    onBlocked: { model.muteBlocked(id: $0) }) {
                         withAnimation(.snappy(duration: 0.25)) { shownProfile = nil }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -187,6 +195,7 @@ struct TableView: View {
             Spacer()
             TopPlayerPill(model: model, drag: drag, player: 2, onTap: openProfile)
             Spacer()
+            MyRatingPill(model: model, drag: drag)
             // Dokununca skor tablosu açılır.
             Button {
                 withAnimation(.snappy(duration: 0.25)) { showsScores = true }
@@ -786,6 +795,7 @@ private struct PlayerCard: View {
         }
         .woodPanel(cornerRadius: 14, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
+        .modifier(HitShake(toss: model.tosses.last { $0.to == player }))
         .contentShape(Rectangle())
         .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
@@ -821,9 +831,34 @@ private struct TopPlayerPill: View {
         }
         .woodPanel(cornerRadius: 18, highlighted: isTurn)
         .animation(.snappy, value: isTurn)
+        .modifier(HitShake(toss: model.tosses.last { $0.to == player }))
         .contentShape(Rectangle())
         .onTapGesture { onTap(player) }
         .reportFrame { drag.playerFrames[player] = $0 }
+    }
+}
+
+/// Kendi seviyem ve reytingim: rakip kartlarındaki etiketin aynısı, skorumun yanında (çevrimiçinde).
+/// Bana fırlatılanlar da buraya çarpar: taşlarımın üstü kapanmaz.
+private struct MyRatingPill: View {
+    let model: GameModel
+    let drag: DragController
+
+    var body: some View {
+        let me = GameModel.human
+        if let rating = model.profiles[me]?.rating {
+            HStack(spacing: 8) {
+                Avatar(name: model.names[me], size: 26, style: model.avatars[me], rating: rating)
+                RatingTag(rating: rating)
+            }
+            .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 3)
+            .woodPanel(cornerRadius: 18)
+            .fixedSize()
+            .modifier(HitShake(toss: model.tosses.last { $0.to == me }))
+            .reportFrame { drag.playerFrames[me] = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Senin reytingin \(rating), seviye \(Level.of(rating))")
+        }
     }
 }
 
@@ -1217,8 +1252,8 @@ private struct ReactionCorner: View {
     }
 
     private var palette: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 5), count: 4), spacing: 5) {
-            ForEach(Reactions.all.indices, id: \.self) { index in
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 5), count: 4), spacing: 5) {
+            ForEach(Reactions.palette, id: \.self) { index in
                 let parts = Self.split(Reactions.all[index])
                 Button {
                     onPick(index)
@@ -1230,6 +1265,7 @@ private struct ReactionCorner: View {
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(Theme.cream)
                             .lineLimit(1).minimumScaleFactor(0.7)
+                            .padding(.horizontal, 4)
                     }
                     .frame(maxWidth: .infinity).frame(height: 44)
                     .background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.07)))
@@ -1285,6 +1321,9 @@ private struct ChatButton: View {
 private struct OpponentProfile: View {
     let profile: PublicProfile
     let account: Account?
+    /// Bu rakibe fırlatılabiliyorsa bu elde kalan hak; yoksa düğmeler gizlidir.
+    var throwsLeft: Int?
+    var onThrow: (Throwable) -> Void = { _ in }
     /// Engelleme başarılı olunca (hesap kimliği): masada da susturulur.
     var onBlocked: (String) -> Void = { _ in }
     let onClose: () -> Void
@@ -1294,7 +1333,7 @@ private struct OpponentProfile: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: onClose)
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 HStack(spacing: 14) {
                     Avatar(name: profile.name, size: 56, style: profile.avatar, rating: profile.rating)
                     VStack(alignment: .leading, spacing: 4) {
@@ -1319,6 +1358,9 @@ private struct OpponentProfile: View {
                     stat("Galibiyet", profile.wins)
                     stat("Kazanma %", profile.games == 0 ? 0 : profile.wins * 100 / profile.games)
                 }
+                if let throwsLeft {
+                    ThrowButtons(left: throwsLeft, chips: account?.profile?.chips, onThrow: onThrow)
+                }
                 HStack(spacing: 14) {
                     RackPreview(skin: RackSkin.skin(equipped(.rack)))
                         .environment(\.tileSkin, TileSkin.skin(equipped(.tiles)))
@@ -1339,7 +1381,7 @@ private struct OpponentProfile: View {
                     Text(error).font(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: 0xF08A7E))
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .frame(width: 440)
             .woodPanel(cornerRadius: 18)
             .disabled(account?.isBusy == true)

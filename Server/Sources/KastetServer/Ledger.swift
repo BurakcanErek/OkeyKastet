@@ -1,6 +1,7 @@
 import Fluent
 import Foundation
 import OkeyEngine
+import SQLKit
 
 /// Hızlı maçın çip ve reyting hesabı (veritabanında).
 ///
@@ -25,14 +26,15 @@ struct Ledger: Sendable {
         try? await MatchLog(kind: kind, humans: humans).save(on: database())
     }
 
-    /// Oyuncudan çip alır; yetmezse nil. Dönen: yeni bakiye.
+    /// Oyuncudan çip alır; yetmezse nil. Dönen: yeni bakiye. Eksi tutar çipi geri verir.
+    /// Tek adımda yazılır: fırlatma sırası beklemez, aynı anda işlenen maç ödülünü silmemelidir.
     func charge(_ player: UUID, _ amount: Int) async throws -> Int? {
-        try await database().transaction { db in
-            guard let row = try await Player.find(player, on: db), row.chips >= amount else { return nil }
-            row.chips -= amount
-            try await row.save(on: db)
-            return row.chips
-        }
+        guard let sql = database() as? any SQLDatabase else { return nil }
+        let row = try await sql.raw("""
+            UPDATE players SET chips = chips - \(bind: amount)
+            WHERE id = \(bind: player) AND chips >= \(bind: amount) RETURNING chips
+            """).first()
+        return try row?.decode(column: "chips", as: Int.self)
     }
 
     /// Sıraları hesaplar, çip ve reytingi işler. Koltuk sırasına göre sonuçlar döner.

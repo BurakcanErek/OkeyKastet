@@ -136,6 +136,7 @@ private struct SettingsPane: View {
     @AppStorage(SettingsKey.autoArrange) private var autoArrange = true
     @AppStorage(SettingsKey.sound) private var sound = true
     @AppStorage(SettingsKey.haptics) private var haptics = true
+    @AppStorage(SettingsKey.showsThrows) private var showsThrows = true
     #if DEBUG
     @AppStorage(SettingsKey.serverAddress) private var serverAddress = ""
     #endif
@@ -147,6 +148,7 @@ private struct SettingsPane: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sectionTitle("Masa")
                     toggle("El başında taşları otomatik diz", isOn: $autoArrange)
+                    if online { toggle("Su balonu, domates ve terlik fırlatma", isOn: $showsThrows) }
                     sectionTitle("Ses ve titreşim").padding(.top, 8)
                     toggle("Oyun sesleri", isOn: $sound)
                     toggle("Titreşim", isOn: $haptics)

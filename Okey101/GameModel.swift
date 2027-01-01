@@ -102,6 +102,39 @@ final class GameModel {
         }
     }
 
+    // MARK: - Fırlatma
+
+    /// Havadaki ve az önce çarpan fırlatmalar (`ThrowLayer` çizer).
+    private(set) var tosses: [Toss] = []
+    /// Bu elde kalan fırlatma hakkım; sunucu desteklemiyorsa nil.
+    var throwsLeft: Int? { onlineState?.throwsLeft }
+
+    /// Bu koltuğa bir şey fırlatılabilir mi: masada oturan gerçek bir rakip olmalı (bot, ayrılan ve eşim değil).
+    func canThrow(at seat: Int) -> Bool {
+        guard let onlineState, options.showsThrows, throwsLeft != nil, !game.isOver, seat != Self.human,
+              profiles.indices.contains(seat), profiles[seat] != nil, !onlineState.isBot[seat] else { return false }
+        return !isPaired || KastetTeams.partner(of: Self.human) != seat
+    }
+
+    /// Çipi ve hakkı sunucu denetler; olmazsa nedenini yazar.
+    func throwItem(_ item: Throwable, at seat: Int) {
+        guard canThrow(at: seat) else { return }
+        online?.send(.throwItem(item, seat: seat))
+    }
+
+    private func showThrow(_ item: Throwable, from: Int, to: Int) {
+        guard options.showsThrows, names.indices.contains(from), names.indices.contains(to), !isMuted(from) else { return }
+        let target = to == Self.human ? "Sen" : names[to]
+        appendChat(TableChatLine(seat: from, name: names[from], profileID: profiles[from]?.id,
+                                 text: "\(item.emoji) \(item.title) → \(target)", isReaction: true))
+        let toss = Toss(item: item, from: from, to: to, thrower: names[from])
+        tosses.append(toss)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Toss.flight + Toss.splash))
+            self?.tosses.removeAll { $0.id == toss.id }
+        }
+    }
+
     // MARK: - Masa sohbeti
 
     /// Masa sohbetinin geçmişi (bu maç boyunca; en çok 100 satır).
@@ -194,6 +227,8 @@ final class GameModel {
             self?.message = "+\(TurnTime.extraSeconds) sn eklendi · \(chips.formatted()) çipin kaldı."
             self?.emit([.myTurn])
         }
+        online.onThrown = { [weak self] item, from, to in self?.showThrow(item, from: from, to: to) }
+        online.onThrowPaid = { [weak self] left in self?.onlineState?.throwsLeft = left }
         online.onFailure = { [weak self] text in
             self?.message = text
             self?.emit([.error])

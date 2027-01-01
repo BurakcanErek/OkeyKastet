@@ -8,12 +8,22 @@ struct ReactionTests {
         let original = [
             "👋 Selam", "👏 Bravo", "😄 Güzel oyun", "🔥 Süper",
             "⏳ Seri lütfen", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
+            "😂 Bu el yalan", "😎 Kolaydı", "🫖 Çaylar benden", "🥶 Elim buz",
         ]
         #expect(Reactions.all.starts(with: original))
         #expect(Set(Reactions.all).count == Reactions.all.count)
     }
 
-    @Test(arguments: ["😂 Bu el yalan", "😎 Kolaydı", "🫖 Çaylar benden", "🥶 Elim buz"])
+    /// Seçicideki on iki ifade; listeden çıkanlar eski sürümlerden gelince yine gösterilir.
+    @Test func paletteShowsChosenPhrases() {
+        #expect(Reactions.palette.map { Reactions.all[$0] } == [
+            "👋 Selam", "👏 Bravo", "🍀 Bol şans", "😂 Bu el yalan", "😎 Kolaydı", "🥶 Elim buz",
+            "🐌 Bayrama biter mi?", "🎓 Ders bedava", "👑 Masa benim",
+            "🐣 Acemi şansı", "🥱 Uykum geldi", "🧻 Mendil vereyim",
+        ])
+    }
+
+    @Test(arguments: ["😂 Bu el yalan", "🥶 Elim buz", "🐌 Bayrama biter mi?", "🧻 Mendil vereyim"])
     func roundTrip(_ message: String) throws {
         let index = try #require(Reactions.all.firstIndex(of: message))
         let encoded = try JSONEncoder().encode(ClientMessage.react(index))

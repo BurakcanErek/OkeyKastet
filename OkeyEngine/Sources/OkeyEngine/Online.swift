@@ -48,6 +48,8 @@ public enum ClientMessage: Codable, Sendable, Equatable {
     case extendTurn
     /// Masa sohbetine yazı gönder (`TableChat`). Sunucu süzer ve engellenenlere iletmez.
     case chat(String)
+    /// Çiple rakibe bir şey fırlat. Koltuk gönderene göredir (1 = sağındaki, 2 = karşısındaki, 3 = solundaki).
+    case throwItem(Throwable, seat: Int)
 }
 
 /// Sunucudan uygulamaya.
@@ -73,6 +75,10 @@ public enum ServerMessage: Codable, Sendable {
     case turnExtended(chips: Int)
     /// Masa sohbeti: koltuk alıcıya göre döndürülmüştür (0 = kendisi); yazı küfür süzgecinden geçmiştir.
     case chat(seat: Int, text: String)
+    /// Biri birine bir şey fırlattı; iki koltuk da alıcıya göre döndürülmüştür (0 = kendisi).
+    case thrown(Throwable, from: Int, to: Int)
+    /// Fırlatmanın çipi alındı: güncel bakiye ve bu elde kalan hak (yalnızca fırlatana gider).
+    case throwPaid(chips: Int, left: Int)
 }
 
 /// Reyting seviyeleri (FACEIT tarzı, 1–10). `lowerBounds[n]`: n+1. seviyenin başladığı reyting.
@@ -115,14 +121,39 @@ public enum TurnTime {
 
 /// Masada gönderilebilen hazır tepkiler (serbest yazı için `TableChat`).
 public enum Reactions {
-    /// Ağda yalnızca sıra numarası gönderilir. Yeni tepkileri daima sona ekle.
+    /// Ağda yalnızca sıra numarası gönderilir. Yeni tepkileri daima sona ekle, eskileri silme ya da değiştirme:
+    /// eski sürümler aynı numaraya kendi yazısını gösterir. Seçicide görünenler `palette` listesindedir.
     public static let all = [
         "👋 Selam", "👏 Bravo", "😄 Güzel oyun", "🔥 Süper",
         "⏳ Seri lütfen", "😅 Eyvah", "🍀 Bol şans", "🙏 Kusura bakma",
         "😂 Bu el yalan", "😎 Kolaydı", "🫖 Çaylar benden", "🥶 Elim buz",
+        "🐌 Bayrama biter mi?", "🎓 Ders bedava", "👑 Masa benim",
+        "🐣 Acemi şansı", "🥱 Uykum geldi", "🧻 Mendil vereyim",
     ]
+    /// Seçicide gösterilen tepkiler (`all` sıraları), gösterim sırasıyla.
+    public static let palette = [0, 1, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17]
     /// Bir oyuncu bu aralıktan sık tepki gönderemez (saniye).
     public static let cooldown = 2.0
+}
+
+/// Masada çiple rakibe fırlatılabilenler. Yalnızca görseldir, oyuna etkisi yoktur.
+/// Ağda adı gönderilir: bilmeyen sürüm mesajı yok sayar.
+public enum Throwable: String, Codable, Sendable, CaseIterable {
+    case balloon, tomato, slipper
+
+    /// Çip fiyatı (sunucu alır).
+    public var cost: Int {
+        switch self {
+        case .balloon: 50
+        case .tomato: 75
+        case .slipper: 100
+        }
+    }
+
+    /// Bir oyuncu bir elde en çok bu kadar fırlatabilir.
+    public static let maxPerHand = 3
+    /// İki fırlatma arasında en az bu kadar beklenir (saniye).
+    public static let cooldown = 3.0
 }
 
 /// Masa sohbeti (serbest yazı): sunucu küfürleri yıldızlar, engellenen oyuncuya iletmez;
@@ -539,12 +570,15 @@ public struct OnlineState: Codable, Sendable {
     public var profiles: [PublicProfile?]
     /// Bu turda daha kaç kez ek süre alınabilir (sıradaki oyuncu için).
     public var extensionsLeft: Int
+    /// Bu oyuncunun bu elde kalan fırlatma hakkı. Eski sunucularda alan yoktur: fırlatma gösterilmez.
+    public var throwsLeft: Int?
 
     public init(code: String, game: KastetGame, names: [String], isBot: [Bool], totals: [Int],
                 handNumber: Int, handCount: Int, away: [Bool] = [false, false, false, false],
                 turnTimeLeft: Double? = nil, turnLimit: Double = 45, avatars: [Int] = [0, 0, 0, 0],
                 isRanked: Bool = false, seatToken: String = "", profiles: [PublicProfile?] = [nil, nil, nil, nil],
-                extensionsLeft: Int = 0, paired: Bool? = nil) {
+                extensionsLeft: Int = 0, paired: Bool? = nil, throwsLeft: Int? = nil) {
+        self.throwsLeft = throwsLeft
         self.paired = paired
         self.extensionsLeft = extensionsLeft
         self.profiles = profiles

@@ -40,6 +40,9 @@ actor Room {
         var lastReaction: ContinuousClock.Instant?
         /// Son bir dakikadaki sohbet mesajlarının zamanları (sık yazmayı sınırlamak için).
         var chatTimes: [ContinuousClock.Instant] = []
+        /// Bu elde çiple kaç kez fırlattı ve son fırlatmanın zamanı.
+        var throwCount = 0
+        var lastThrow: ContinuousClock.Instant?
 
         /// Bu koltukta bir insan oturdu mu (sonradan bot geçmiş olsa da).
         var isHuman: Bool { player != nil }
@@ -365,7 +368,7 @@ actor Room {
             changed()
 
         case .auth, .create, .createPaired, .join, .rejoin, .leave, .quickMatch, .quickPaired, .invitePaired, .acceptPaired, .cancelMatch, .react,
-             .kick, .extendTurn, .chat:
+             .kick, .extendTurn, .chat, .throwItem:
             break
         }
     }
@@ -378,6 +381,7 @@ actor Room {
             let kind = isRanked ? "quick" : "private"
             Task { [ledger] in await ledger.logMatch(kind: kind, humans: humans) }
         }
+        for index in seats.indices { seats[index]?.throwCount = 0 }
         game = KastetGame(deal: Deal.make(dealer: dealer % Deal.playerCount))
         changed()
     }
@@ -406,7 +410,8 @@ actor Room {
                 turnTimeLeft: timeLeft, turnLimit: Self.seconds(turnTotal),
                 avatars: rotated(seats.map { $0?.avatar ?? 0 }), isRanked: isRanked,
                 seatToken: seat?.token ?? "", profiles: rotated(seats.map { $0?.card }),
-                extensionsLeft: TurnTime.maxPerTurn - turnExtensions, paired: isPaired ? true : nil)
+                extensionsLeft: TurnTime.maxPerTurn - turnExtensions, paired: isPaired ? true : nil,
+                throwsLeft: Throwable.maxPerHand - (seat?.throwCount ?? 0))
             client.send(.state(state))
         }
     }
@@ -444,6 +449,55 @@ actor Room {
             if let id = receiver.player, blocked.contains(id) { continue }
             client.send(.chat(seat: (seat - other + n) % n, text: text))
         }
+    }
+
+    // MARK: - Fırlatma (çiple)
+
+    enum ThrowCheck {
+        case allowed(payer: UUID, target: UUID)
+        case refused(String)
+    }
+
+    /// Bu bağlantı, kendisine göre `offset` uzaktaki koltuğa şimdi bir şey fırlatabilir mi?
+    /// Hedef masada oturan gerçek bir rakip olmalıdır: bota, ayrılmış oyuncuya ve eşe fırlatılmaz.
+    func checkThrow(at offset: Int, from client: Client) -> ThrowCheck {
+        let n = Deal.playerCount
+        guard let seat = position(of: client), let sender = seats[seat], let payer = sender.player,
+              (1..<n).contains(offset), let game, !game.isOver else {
+            return .refused("Yalnızca el sürerken fırlatabilirsin.")
+        }
+        let target = (seat + offset) % n
+        guard !isPaired || KastetTeams.partner(of: seat) != target else {
+            return .refused("Eşine değil, rakiplerine fırlatabilirsin.")
+        }
+        guard let receiver = seats[target], let player = receiver.player, !receiver.isBot else {
+            return .refused("Bu oyuncu şu an masada değil.")
+        }
+        guard sender.throwCount < Throwable.maxPerHand else {
+            return .refused("Bu elde fırlatma hakkın bitti.")
+        }
+        if let last = sender.lastThrow, last.duration(to: .now) < .seconds(Throwable.cooldown) {
+            return .refused("Yeniden fırlatmak için birkaç saniye bekle.")
+        }
+        return .allowed(payer: payer, target: player)
+    }
+
+    /// Fırlatmayı masaya iletir (çip alınmış olmalı); gönderenle arasında engel olanlara gitmez.
+    /// Dönen: bu elde kalan hak. El bu arada bittiyse nil: çip geri verilmeli. Hamle sayılmaz.
+    func throwItem(_ item: Throwable, at offset: Int, from client: Client, hiddenFrom blocked: Set<UUID>) -> Int? {
+        guard case .allowed = checkThrow(at: offset, from: client), let seat = position(of: client),
+              var sender = seats[seat] else { return nil }
+        sender.throwCount += 1
+        sender.lastThrow = .now
+        seats[seat] = sender
+        let n = Deal.playerCount
+        for (other, receiver) in seats.enumerated() {
+            guard let receiver, let client = receiver.client else { continue }
+            if let id = receiver.player, blocked.contains(id) { continue }
+            let from = (seat - other + n) % n
+            client.send(.thrown(item, from: from, to: (from + offset) % n))
+        }
+        return Throwable.maxPerHand - sender.throwCount
     }
 
     // MARK: - Tur süresi
