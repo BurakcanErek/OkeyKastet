@@ -1,4 +1,4 @@
-# Okey Kastet 1.0.5 · App Store sayfa metinleri (Türkçe)
+# Okey Kastet 1.0.6 · App Store sayfa metinleri (Türkçe)
 
 Karakter sınırları parantez içinde. Hepsi App Store Connect → uygulama → güncel sürüm sayfasına girilir.
 
@@ -44,6 +44,7 @@ NASIL OYNANIR
 • Reyting ve 1–10 arası seviyeler, genel sıralama.
 • Arkadaş listesi, davetler ve mesajlaşma.
 • Masada sohbet ve hazır tepkiler.
+• Rakiplerine çiple su balonu, domates ya da terlik fırlat.
 • Her gün profilinden 500 çiplik hediyeni al.
 • Mağazada ıstaka, taş ve masa görünümlerini satın almadan önce birlikte dene.
 • Apple ile giriş ya da hesap açmadan misafir olarak oyna.
@@ -55,7 +56,12 @@ ADİL VE GÜVENLİ
 
 Çipler yalnızca oyun içinde kullanılır. Paraya çevrilemez ve başka oyunculara aktarılamaz.
 
-## Bu sürümdeki yenilikler (1.0.5)
+## Bu sürümdeki yenilikler (1.0.6)
+• Rakibine su balonu, domates ya da terlik fırlat! Çevrimiçi maçta rakibinin kartına dokun, seç ve at. Su balonu 50, domates 75, terlik 100 çip.
+• Hazır ifadeleri yeniledik. “Bayrama biter mi?”, “Ders bedava”, “Masa benim”, “Acemi şansı”, “Uykum geldi” ve “Mendil vereyim” masaya geldi.
+• Çevrimiçi maçta kendi reytingini ve seviyeni artık masanın üstünde görebilirsin.
+
+## Önceki sürüm yenilikleri (1.0.5)
 • Eşli hızlı maç geldi! Bir arkadaşını eş olarak davet et, rakiplerinizi biz bulalım. Tek başına girersen “Rastgele eş bul” ile bir takım arkadaşı bulabilirsin.
 • Mağazaya yeni ıstakalar ve taşlar eklendi. Yenilenen masa, ıstaka ve taş görünümlerini almadan önce oyun masasında birlikte dene.
 • Masaya dört yeni ifade geldi. “Bu el yalan”, “Kolaydı”, “Çaylar benden” ve “Elim buz” artık hazır tepkiler arasında.

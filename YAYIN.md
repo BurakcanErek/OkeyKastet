@@ -1,5 +1,15 @@
 # Yayın kontrol listesi
 
+## 1.0.6 (13) hazırlığı
+
+- [x] Çiple fırlatmayı destekleyen sunucu `8d7a7de` ile yayımlandı. Eski sunucuya bağlanan uygulama fırlatma düğmelerini gizler.
+- [x] [Türkçe mağaza metinleri](AppStore/metin.md) ve aşağıdaki inceleme notu 1.0.6 için güncellendi.
+- [x] Oyun motorundaki 63 ve sunucudaki 22 test geçti. İmzalı arşivde sürüm numarası, Release reklam kimlikleri ve üç gizlilik dosyası doğrulandı.
+- [ ] İki gerçek cihazla canlı sunucuda su balonu, domates ve terliği dene. Sesleri ve çip düşüşünü kontrol et. 1.0.5 kullanan rakip kendisine atılanı görmez.
+- [ ] Arşivi App Store Connect’e yükle. Yenilikler metnini, açıklamayı ve inceleme notunu 1.0.6 sürümüne kaydet.
+- [ ] Yaş derecelendirmesi yanıtlarını gözden geçir. Fırlatma, oyuncu kartında oynayan şaka amaçlı bir animasyon.
+- [ ] 1.0.6 (13) sürümünü Apple incelemesine gönder.
+
 ## 1.0.5 (12)
 
 - [x] Eşli hızlı maç sunucusu `092cfc1` ile güncellendi. 1.0.4 bağlantısı ve özel masalar canlı sunucuda, puanlı maçlar yerelde denendi.
@@ -100,13 +110,15 @@ Gerekirse hesabı silmek: `delete from players where id = '…';`
 - **İnceleme notu** (App Review Information → Notes; inceleyen tek başına deneyebilsin diye):
   > No login credentials are required. Choose “Çevrimdışı” for offline play against bots. For online play, tap “Çevrimiçi” and “Misafir olarak devam et” to continue as a guest.
   >
-  > New in 1.0.5: On the online home screen, select “Eşli hızlı maç” and then “Rastgele eş bul” to try a free 2v2 quick match on one device. Bots fill empty seats after 10 seconds. To play on the same team as a friend, choose “Arkadaşla oyna” and invite an in-game friend. Once they accept, the game searches for opponents. Both players need version 1.0.5 for this invitation.
+  > New in 1.0.6: During an online match, tap an opponent’s player card to throw a water balloon (50 chips), a tomato (75) or a slipper (100). This is a short comic animation. It does not affect the match, score or rating. There is a three-second wait between throws. It works only on human opponents, so please use two devices. Continue as a guest on both, create a table with “Klasik” under “Arkadaşlarınla oyna” on one, and join with the four-letter code on the other. Fill the remaining seats with “+ Bot” and start the game. New guest accounts have 1,000 chips. Players who have blocked each other cannot throw items at each other, and items thrown by a muted player are hidden.
+  >
+  > Team quick match: On the online home screen, select “Eşli hızlı maç” and then “Rastgele eş bul” to try a free 2v2 quick match on one device. Bots fill empty seats after 10 seconds. To play on the same team as a friend, choose “Arkadaşla oyna” and invite an in-game friend. Once they accept, the game searches for opponents. Both players need version 1.0.5 or later for this invitation.
   >
   > To preview cosmetics, open “Mağaza” and tap the image of a rack, tile set or table. No purchase is required.
   >
   > To test a private 2v2 game, choose “Eşli 2×2” under “Arkadaşlarınla oyna”. Tap “+ Bot” in each empty seat, then “Eşli oyunu başlat”. Opposite seats form a team. The lower combined score wins. Private games do not affect rating or award chips.
   >
-  > “Hızlı maç” fills empty seats with bots after 10 seconds. A solo match against bots is practice. In solo quick matches, rewards depend on rank and the number of active players. In team quick matches, at least one human on each team must play a turn for rewards to apply. Entry is free. Chips cannot be wagered, transferred or redeemed for money. They buy cosmetic items and extra turn time.
+  > “Hızlı maç” fills empty seats with bots after 10 seconds. A solo match against bots is practice. In solo quick matches, rewards depend on rank and the number of active players. In team quick matches, at least one human on each team must play a turn for rewards to apply. Entry is free. Chips cannot be wagered, transferred or redeemed for money. They buy cosmetic items, extra turn time and the throwable items described above.
   >
   > In “Profil”, the daily gift grants 500 chips without ads. When available, “Reklam izle” offers an optional rewarded ad. A completed ad grants 100 chips after server verification, up to three times a day. No ads interrupt gameplay. Tap the avatar to access “Reklam bildir” to report an ad or “Hesabımı sil” to delete the account.
   >
